@@ -54,8 +54,16 @@ const PRODUCTS_IMPORT_FLAG = 'dbm_products_imported_20261207';
 const LANG_KEY = 'dbm_language_pref';
 const LOCAL_USER_KEY = 'dbm_active_local_user';
 
+let idCounter = 0;
+
 function genId(prefix: string): string {
-  const rand = Math.random().toString(36).slice(2, 8);
+  idCounter = (idCounter + 1) % 1_000_000;
+  let rand = idCounter.toString(36).padStart(4, '0');
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(4);
+    globalThis.crypto.getRandomValues(bytes);
+    rand = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
   return `${prefix}-${Date.now().toString(36)}-${rand}`;
 }
 
@@ -124,6 +132,30 @@ function loadDatabase(): DBMDatabase {
   }
   safeSetStorage(PRODUCTS_IMPORT_FLAG, 'done');
   return createSeedDatabase();
+}
+
+function mergeById<T extends { id: string; syncStatus?: string }>(
+  localList: T[],
+  remoteList: T[]
+): T[] {
+  if (remoteList.length === 0) return localList;
+  const map = new Map(localList.map((item) => [item.id, item]));
+  for (const remote of remoteList) {
+    if (!remote?.id) continue;
+    const local = map.get(remote.id);
+    if (!local || local.syncStatus !== 'pending_sync') {
+      map.set(remote.id, { ...local, ...remote, syncStatus: 'synced' } as T);
+    }
+  }
+  return Array.from(map.values());
+}
+
+async function safeGetDocs(collectionName: string) {
+  try {
+    return await getDocs(collection(db, collectionName));
+  } catch {
+    return null;
+  }
 }
 
 export interface CreateSaleInput {
@@ -430,8 +462,8 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               // Pull shared distributor logo/settings, product photos, and customer photos
               (async () => {
                 try {
-                  const distSnap = await getDoc(doc(db, 'distributors', DEFAULT_DISTRIBUTOR_ID));
                   const [
+                    distSnap,
                     prodSnap,
                     custSnap,
                     supSnap,
@@ -444,21 +476,23 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     retSnap,
                     attSnap,
                   ] = await Promise.all([
-                    getDocs(collection(db, 'products')).catch(() => null),
-                    getDocs(collection(db, 'customers')).catch(() => null),
-                    getDocs(collection(db, 'suppliers')).catch(() => null),
-                    getDocs(collection(db, 'sales')).catch(() => null),
-                    getDocs(collection(db, 'payments')).catch(() => null),
-                    getDocs(collection(db, 'purchases')).catch(() => null),
-                    getDocs(collection(db, 'stock_movements')).catch(() => null),
-                    getDocs(collection(db, 'deliveries')).catch(() => null),
-                    getDocs(collection(db, 'expenses')).catch(() => null),
-                    getDocs(collection(db, 'returns')).catch(() => null),
-                    getDocs(collection(db, 'attendance')).catch(() => null),
+                    getDoc(doc(db, 'distributors', DEFAULT_DISTRIBUTOR_ID)).catch(() => null),
+                    safeGetDocs('products'),
+                    safeGetDocs('customers'),
+                    safeGetDocs('suppliers'),
+                    safeGetDocs('sales'),
+                    safeGetDocs('payments'),
+                    safeGetDocs('purchases'),
+                    safeGetDocs('stock_movements'),
+                    safeGetDocs('deliveries'),
+                    safeGetDocs('expenses'),
+                    safeGetDocs('returns'),
+                    safeGetDocs('attendance'),
                   ]);
-                  const remoteSettings = distSnap.exists()
-                    ? (distSnap.data() as Partial<DistributorSettings>)
-                    : null;
+                  const remoteSettings =
+                    distSnap && distSnap.exists()
+                      ? (distSnap.data() as Partial<DistributorSettings>)
+                      : null;
                   const remoteProducts = prodSnap ? prodSnap.docs.map((d) => d.data() as Partial<Product>) : [];
                   const remoteCustomers = custSnap ? custSnap.docs.map((d) => d.data() as Partial<Customer>) : [];
                   const remoteSuppliers = supSnap ? supSnap.docs.map((d) => d.data() as Supplier) : [];
@@ -487,22 +521,6 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
                   if (hasAnyRemote) {
                     setData((prev) => {
-                      const mergeById = <T extends { id: string; syncStatus?: string }>(
-                        localList: T[],
-                        remoteList: T[]
-                      ): T[] => {
-                        if (remoteList.length === 0) return localList;
-                        const map = new Map(localList.map((item) => [item.id, item]));
-                        for (const remote of remoteList) {
-                          if (!remote?.id) continue;
-                          const local = map.get(remote.id);
-                          if (!local || local.syncStatus !== 'pending_sync') {
-                            map.set(remote.id, { ...local, ...remote, syncStatus: 'synced' } as T);
-                          }
-                        }
-                        return Array.from(map.values());
-                      };
-
                       const nextSettings: DistributorSettings = remoteSettings
                         ? {
                             ...prev.settings,
@@ -693,77 +711,78 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let syncedCount = 0;
     let failedCount = 0;
     const syncedDocIds = new Set<string>();
-    const updatedQueue: SyncQueueItem[] = [...data.syncQueue];
+    const updatedQueueItems = new Map<string, SyncQueueItem>();
 
-    for (const item of queueItems) {
-      const idx = updatedQueue.findIndex((q) => q.id === item.id);
-      if (idx === -1) continue;
-      try {
-        if (item.operation === 'delete') {
-          await deleteDoc(doc(db, item.collection, item.docId));
-        } else {
-          // Remove undefined fields; keep compressed image data URLs within safe Firestore doc size
-          const cleanPayload = JSON.parse(JSON.stringify(item.payload));
-          if (typeof cleanPayload.imageUrl === 'string' && cleanPayload.imageUrl.length > 250_000) {
-            delete cleanPayload.imageUrl;
-          }
-          if (typeof cleanPayload.photoUrl === 'string' && cleanPayload.photoUrl.length > 250_000) {
-            delete cleanPayload.photoUrl;
-          }
-          if (typeof cleanPayload.logoDataUrl === 'string' && cleanPayload.logoDataUrl.length > 250_000) {
-            delete cleanPayload.logoDataUrl;
-          }
-          if (item.operation === 'update') {
-            await updateDoc(doc(db, item.collection, item.docId), cleanPayload);
+    try {
+      for (const item of queueItems) {
+        try {
+          if (item.operation === 'delete') {
+            await deleteDoc(doc(db, item.collection, item.docId));
           } else {
-            await setDoc(doc(db, item.collection, item.docId), cleanPayload, { merge: true });
+            // Remove undefined fields; keep compressed image data URLs within safe Firestore doc size
+            const cleanPayload = JSON.parse(JSON.stringify(item.payload));
+            if (typeof cleanPayload.imageUrl === 'string' && cleanPayload.imageUrl.length > 250_000) {
+              delete cleanPayload.imageUrl;
+            }
+            if (typeof cleanPayload.photoUrl === 'string' && cleanPayload.photoUrl.length > 250_000) {
+              delete cleanPayload.photoUrl;
+            }
+            if (typeof cleanPayload.logoDataUrl === 'string' && cleanPayload.logoDataUrl.length > 250_000) {
+              delete cleanPayload.logoDataUrl;
+            }
+            if (item.operation === 'update') {
+              await updateDoc(doc(db, item.collection, item.docId), cleanPayload);
+            } else {
+              await setDoc(doc(db, item.collection, item.docId), cleanPayload, { merge: true });
+            }
           }
+          updatedQueueItems.set(item.id, {
+            ...item,
+            status: 'synced',
+            attempts: item.attempts + 1,
+            lastError: undefined,
+            updatedAt: new Date().toISOString(),
+          });
+          syncedDocIds.add(`${item.collection}:${item.docId}`);
+          syncedCount++;
+        } catch (err) {
+          const info = handleFirestoreError(err, OperationType.WRITE, `${item.collection}/${item.docId}`);
+          updatedQueueItems.set(item.id, {
+            ...item,
+            status: 'sync_failed',
+            attempts: item.attempts + 1,
+            lastError: info.error,
+            updatedAt: new Date().toISOString(),
+          });
+          failedCount++;
         }
-        updatedQueue[idx] = {
-          ...updatedQueue[idx],
-          status: 'synced',
-          attempts: updatedQueue[idx].attempts + 1,
-          lastError: undefined,
-          updatedAt: new Date().toISOString(),
-        };
-        syncedDocIds.add(`${item.collection}:${item.docId}`);
-        syncedCount++;
-      } catch (err) {
-        const info = handleFirestoreError(err, OperationType.WRITE, `${item.collection}/${item.docId}`);
-        updatedQueue[idx] = {
-          ...updatedQueue[idx],
-          status: 'sync_failed',
-          attempts: updatedQueue[idx].attempts + 1,
-          lastError: info.error,
-          updatedAt: new Date().toISOString(),
-        };
-        failedCount++;
       }
-    }
 
-    setData((prev) => ({
-      ...prev,
-      syncQueue: updatedQueue,
-      products: prev.products.map((p) =>
-        syncedDocIds.has(`products:${p.id}`) ? { ...p, syncStatus: 'synced' } : p
-      ),
-      customers: prev.customers.map((c) =>
-        syncedDocIds.has(`customers:${c.id}`) ? { ...c, syncStatus: 'synced' } : c
-      ),
-      sales: prev.sales.map((s) =>
-        syncedDocIds.has(`sales:${s.id}`) ? { ...s, syncStatus: 'synced' } : s
-      ),
-      payments: prev.payments.map((p) =>
-        syncedDocIds.has(`payments:${p.id}`) ? { ...p, syncStatus: 'synced' } : p
-      ),
-      deliveries: prev.deliveries.map((d) =>
-        syncedDocIds.has(`deliveries:${d.id}`) ? { ...d, syncStatus: 'synced' } : d
-      ),
-      expenses: prev.expenses.map((e) =>
-        syncedDocIds.has(`expenses:${e.id}`) ? { ...e, syncStatus: 'synced' } : e
-      ),
-    }));
-    setIsSyncing(false);
+      setData((prev) => ({
+        ...prev,
+        syncQueue: prev.syncQueue.map((q) => updatedQueueItems.get(q.id) ?? q),
+        products: prev.products.map((p) =>
+          syncedDocIds.has(`products:${p.id}`) ? { ...p, syncStatus: 'synced' } : p
+        ),
+        customers: prev.customers.map((c) =>
+          syncedDocIds.has(`customers:${c.id}`) ? { ...c, syncStatus: 'synced' } : c
+        ),
+        sales: prev.sales.map((s) =>
+          syncedDocIds.has(`sales:${s.id}`) ? { ...s, syncStatus: 'synced' } : s
+        ),
+        payments: prev.payments.map((p) =>
+          syncedDocIds.has(`payments:${p.id}`) ? { ...p, syncStatus: 'synced' } : p
+        ),
+        deliveries: prev.deliveries.map((d) =>
+          syncedDocIds.has(`deliveries:${d.id}`) ? { ...d, syncStatus: 'synced' } : d
+        ),
+        expenses: prev.expenses.map((e) =>
+          syncedDocIds.has(`expenses:${e.id}`) ? { ...e, syncStatus: 'synced' } : e
+        ),
+      }));
+    } finally {
+      setIsSyncing(false);
+    }
 
     if (failedCount > 0) {
       showToast(
@@ -1520,14 +1539,39 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         let nextSuppliers = prev.suppliers;
         let nextCustLedger = prev.customerLedger;
         let nextSupLedger = prev.supplierLedger;
+        let nextSyncQueue = enqueueSync(
+          prev,
+          'payments',
+          paymentId,
+          'update',
+          {
+            verificationStatus: status,
+            verifiedBy: updatedPay.verifiedBy,
+            verifiedAt: updatedPay.verifiedAt,
+            reference: updatedPay.reference || '',
+            updatedAt: now,
+          },
+          `payment-verify-${paymentId}-${status}`
+        );
 
         if (status === 'verified') {
           if (pay.partyType === 'customer') {
             const c = prev.customers.find((x) => x.id === pay.partyId);
             const newBal = (c?.currentDue ?? 0) - pay.amount;
+            const updatedCustomer = c ? { ...c, currentDue: newBal, updatedAt: now, syncStatus: 'pending_sync' as const } : null;
             nextCustomers = prev.customers.map((x) =>
-              x.id === pay.partyId ? { ...x, currentDue: newBal, updatedAt: now, syncStatus: 'pending_sync' } : x
+              x.id === pay.partyId && updatedCustomer ? updatedCustomer : x
             );
+            if (updatedCustomer) {
+              nextSyncQueue = enqueueSync(
+                { ...prev, syncQueue: nextSyncQueue },
+                'customers',
+                updatedCustomer.id,
+                'set',
+                updatedCustomer as unknown as Record<string, unknown>,
+                `payment-verify-cust-${paymentId}`
+              );
+            }
             nextCustLedger = [
               {
                 id: genId('led'),
@@ -1548,9 +1592,20 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           } else {
             const s = prev.suppliers.find((x) => x.id === pay.partyId);
             const newBal = (s?.currentDue ?? 0) - pay.amount;
+            const updatedSupplier = s ? { ...s, currentDue: newBal, updatedAt: now, syncStatus: 'pending_sync' as const } : null;
             nextSuppliers = prev.suppliers.map((x) =>
-              x.id === pay.partyId ? { ...x, currentDue: newBal, updatedAt: now, syncStatus: 'pending_sync' } : x
+              x.id === pay.partyId && updatedSupplier ? updatedSupplier : x
             );
+            if (updatedSupplier) {
+              nextSyncQueue = enqueueSync(
+                { ...prev, syncQueue: nextSyncQueue },
+                'suppliers',
+                updatedSupplier.id,
+                'set',
+                updatedSupplier as unknown as Record<string, unknown>,
+                `payment-verify-sup-${paymentId}`
+              );
+            }
             nextSupLedger = [
               {
                 id: genId('sled'),
@@ -1585,20 +1640,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             paymentId,
             `${pay.partyName} · ${pay.method} ৳${pay.amount} → ${status}`
           ),
-          syncQueue: enqueueSync(
-            prev,
-            'payments',
-            paymentId,
-            'update',
-            {
-              verificationStatus: status,
-              verifiedBy: updatedPay.verifiedBy,
-              verifiedAt: updatedPay.verifiedAt,
-              reference: updatedPay.reference || '',
-              updatedAt: now,
-            },
-            `payment-verify-${paymentId}-${status}`
-          ),
+          syncQueue: nextSyncQueue,
         };
       });
       showToast(
