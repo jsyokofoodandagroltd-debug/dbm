@@ -80,9 +80,10 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const role = currentUser?.role || 'admin';
+  const role = currentUser?.role || 'sales';
   const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(role));
-  const unreadCount = data.notifications.filter((n) => !n.read).length;
+  const notifications = Array.isArray(data.notifications) ? data.notifications : [];
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   const bottomOrder: ScreenId[] = ['dashboard', 'new_sale', 'dues', 'customers'];
   const mobileBottomItems = bottomOrder
@@ -147,6 +148,9 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
           <img
             src={data.settings.logoDataUrl || brandEmblem}
             alt={data.settings.businessName || 'DBM'}
+            onError={(e) => {
+              if (e.currentTarget.src !== brandEmblem) e.currentTarget.src = brandEmblem;
+            }}
             className="w-9 h-9 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0"
           />
           <div className="min-w-0">
@@ -154,7 +158,7 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
               {t('appShort', lang)}
             </div>
             <div className="text-[11px] text-slate-500 mt-1 truncate">
-              {lang === 'bn' ? data.settings.businessNameBn : data.settings.businessName}
+              {(lang === 'bn' ? data.settings.businessNameBn : data.settings.businessName) || t('appShort', lang)}
             </div>
           </div>
         </div>
@@ -196,6 +200,9 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
                 <img
                   src={data.settings.logoDataUrl || brandEmblem}
                   alt={data.settings.businessName || 'DBM'}
+                  onError={(e) => {
+                    if (e.currentTarget.src !== brandEmblem) e.currentTarget.src = brandEmblem;
+                  }}
                   className="w-9 h-9 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0"
                 />
                 <span className="font-bold text-slate-900 text-sm truncate">
@@ -203,8 +210,10 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
                 </span>
               </div>
               <button
+                type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg"
+                className="p-2 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
+                aria-label="Close menu"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -233,8 +242,9 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
         <header className="no-print sticky top-0 z-20 h-14 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center -ml-1 text-slate-600 hover:bg-slate-100 rounded-lg shrink-0"
+              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center -ml-1 text-slate-600 hover:bg-slate-100 rounded-lg shrink-0 cursor-pointer"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
@@ -242,6 +252,9 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
             <img
               src={data.settings.logoDataUrl || brandEmblem}
               alt={data.settings.businessName || 'DBM'}
+              onError={(e) => {
+                if (e.currentTarget.src !== brandEmblem) e.currentTarget.src = brandEmblem;
+              }}
               className="lg:hidden w-7 h-7 rounded-md object-contain bg-white border border-slate-200 p-0.5 shrink-0"
             />
             <h1 className="text-[15px] sm:text-base lg:text-lg font-bold text-slate-900 truncate">
@@ -289,44 +302,53 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
                 )}
               </button>
               {notifOpen && (
-                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-15 sm:top-auto sm:mt-2 sm:w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-40 overflow-hidden">
-                  <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-900">
-                      {lang === 'bn' ? 'সতর্কতা ও বিজ্ঞপ্তি' : 'Alerts & Notifications'}
-                    </span>
-                    <button
-                      onClick={() => setNotifOpen(false)}
-                      className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
-                    >
-                      {t('cancel', lang)}
-                    </button>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
-                    {data.notifications.length === 0 ? (
-                      <div className="p-4 text-xs text-slate-500 text-center">
-                        {lang === 'bn' ? 'কোনো নতুন বিজ্ঞপ্তি নেই' : 'No notifications'}
-                      </div>
-                    ) : (
-                      data.notifications.slice(0, 8).map((n) => (
-                        <button
-                          key={n.id}
-                          onClick={() => markNotificationRead(n.id)}
-                          className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer ${
-                            n.read ? 'opacity-60' : 'bg-blue-50/40'
-                          }`}
-                        >
-                          <div className="flex items-start gap-2">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 mt-0.5 shrink-0" />
-                            <div>
-                              <div className="text-xs font-semibold text-slate-900">{n.title}</div>
-                              <div className="text-xs text-slate-600 mt-0.5 leading-snug">{n.message}</div>
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setNotifOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[60px] sm:top-auto sm:mt-2 sm:w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-40 overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-900">
+                        {lang === 'bn' ? 'সতর্কতা ও বিজ্ঞপ্তি' : 'Alerts & Notifications'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
+                      >
+                        {t('cancel', lang)}
+                      </button>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                      {notifications.length === 0 ? (
+                        <div className="p-4 text-xs text-slate-500 text-center">
+                          {lang === 'bn' ? 'কোনো নতুন বিজ্ঞপ্তি নেই' : 'No notifications'}
+                        </div>
+                      ) : (
+                        notifications.slice(0, 8).map((n) => (
+                          <button
+                            type="button"
+                            key={n.id}
+                            onClick={() => markNotificationRead(n.id)}
+                            className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer ${
+                              n.read ? 'opacity-60' : 'bg-blue-50/40'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 mt-0.5 shrink-0" />
+                              <div>
+                                <div className="text-xs font-semibold text-slate-900">{n.title}</div>
+                                <div className="text-xs text-slate-600 mt-0.5 leading-snug">{n.message}</div>
+                              </div>
                             </div>
-                          </div>
-                        </button>
-                      ))
-                    )}
+                          </button>
+                        ))
+                      )}
+                    </div>
                   </div>
-                </div>
+                </>
               )}
             </div>
 

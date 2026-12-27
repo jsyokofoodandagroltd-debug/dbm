@@ -24,8 +24,17 @@ const DBMRouter: React.FC = () => {
     return <LoginView />;
   }
 
+  const role = currentUser.role;
+  const isAdminOnlyScreen =
+    activeScreen === 'purchases' ||
+    activeScreen === 'suppliers' ||
+    activeScreen === 'accounts' ||
+    activeScreen === 'staff';
+  const safeScreen: ScreenId =
+    role !== 'admin' && isAdminOnlyScreen ? 'dashboard' : activeScreen;
+
   const renderScreen = () => {
-    switch (activeScreen) {
+    switch (safeScreen) {
       case 'dashboard':
         return <DashboardView onNavigate={setActiveScreen} />;
       case 'products':
@@ -62,7 +71,7 @@ const DBMRouter: React.FC = () => {
   };
 
   return (
-    <AppShell activeScreen={activeScreen} onNavigate={setActiveScreen}>
+    <AppShell activeScreen={safeScreen} onNavigate={setActiveScreen}>
       {renderScreen()}
     </AppShell>
   );
@@ -79,14 +88,20 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
     this.state = { hasError: false, message: '' };
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    const message =
+      error instanceof Error
+        ? error.message
+        : typeof error === 'string' && error.trim()
+        ? error
+        : 'Unexpected error occurred';
     return {
       hasError: true,
-      message: error?.message || 'Unexpected error occurred',
+      message,
     };
   }
 
-  componentDidCatch(error: Error) {
+  componentDidCatch(error: unknown) {
     console.error('App render error:', error);
   }
 

@@ -24,9 +24,11 @@ export const LoginView: React.FC = () => {
   const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
   const handleCopyDomain = async () => {
     try {
-      await navigator.clipboard.writeText(currentHost);
-      setCopiedDomain(true);
-      window.setTimeout(() => setCopiedDomain(false), 2000);
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(currentHost);
+        setCopiedDomain(true);
+        window.setTimeout(() => setCopiedDomain(false), 2000);
+      }
     } catch {
       // Ignore clipboard failures on restricted browsers
     }
@@ -42,12 +44,13 @@ export const LoginView: React.FC = () => {
   };
 
   const nowIso = new Date().toISOString();
+  const usersList = Array.isArray(data.users) ? data.users : [];
   const roleProfileMap: Record<'admin' | 'sales' | 'delivery', UserProfile> = {
-    admin: data.users.find((u) => u.role === 'admin') || {
+    admin: usersList.find((u) => u.role === 'admin') || {
       uid: 'admin-default',
       distributorId: data.settings.id,
       name: lang === 'bn' ? 'অ্যাডমিন' : 'Admin',
-      email: data.settings.email,
+      email: data.settings.email || '',
       phone: '',
       role: 'admin',
       status: 'active',
@@ -57,7 +60,7 @@ export const LoginView: React.FC = () => {
       createdAt: nowIso,
       updatedAt: nowIso,
     },
-    sales: data.users.find((u) => u.role === 'sales') || {
+    sales: usersList.find((u) => u.role === 'sales') || {
       uid: 'sales-local',
       distributorId: data.settings.id,
       name: lang === 'bn' ? 'সেলস স্টাফ' : 'Sales Staff',
@@ -71,7 +74,7 @@ export const LoginView: React.FC = () => {
       createdAt: nowIso,
       updatedAt: nowIso,
     },
-    delivery: data.users.find((u) => u.role === 'delivery') || {
+    delivery: usersList.find((u) => u.role === 'delivery') || {
       uid: 'delivery-local',
       distributorId: data.settings.id,
       name: lang === 'bn' ? 'ডেলিভারি ম্যান' : 'Delivery Man',
@@ -142,13 +145,16 @@ export const LoginView: React.FC = () => {
             <img
               src={data.settings.logoDataUrl || brandEmblem}
               alt={data.settings.businessName || 'DBM emblem'}
+              onError={(e) => {
+                if (e.currentTarget.src !== brandEmblem) e.currentTarget.src = brandEmblem;
+              }}
               className="w-10 h-10 rounded-lg object-contain bg-white p-0.5 border border-white/30 shrink-0"
             />
             <span className="font-display font-bold text-base sm:text-lg tracking-tight truncate">
               {data.settings.businessNameBn && data.settings.businessNameBn !== 'ডিস্ট্রিবিউটর বিজনেস ম্যানেজমেন্ট'
-                ? lang === 'bn'
-                  ? data.settings.businessNameBn
-                  : data.settings.businessName
+                ? (lang === 'bn'
+                    ? data.settings.businessNameBn
+                    : data.settings.businessName) || 'DBM'
                 : 'DBM'}
             </span>
           </div>
@@ -204,6 +210,7 @@ export const LoginView: React.FC = () => {
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setLang(lang === 'bn' ? 'en' : 'bn')}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -214,6 +221,7 @@ export const LoginView: React.FC = () => {
 
           {/* Primary Firebase Google Sign-In */}
           <button
+            type="button"
             onClick={handleGoogleSignIn}
             disabled={signingIn}
             className="w-full flex items-center justify-center gap-3 px-4 py-3 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
@@ -305,6 +313,7 @@ export const LoginView: React.FC = () => {
               const profile = roleProfileMap[opt.id];
               return (
                 <button
+                  type="button"
                   key={opt.id}
                   onClick={() => setSelectedRole(opt.id)}
                   className={`w-full text-left p-3.5 rounded-lg border transition-colors flex items-start gap-3 cursor-pointer ${
@@ -335,6 +344,7 @@ export const LoginView: React.FC = () => {
           </div>
 
           <button
+            type="button"
             onClick={handleOfflineEnter}
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
           >
