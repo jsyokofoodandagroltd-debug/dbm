@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useDBM } from '../lib/dbmStore';
 import { t, formatNumber } from '../lib/i18n';
+import brandEmblem from '../assets/images/dbm_brand_emblem_1798347398140.jpg';
 import type { ScreenId, UserRole } from '../types/dbm';
 
 interface NavItem {
@@ -144,10 +145,9 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
       <aside className="no-print hidden lg:flex lg:flex-col w-64 bg-white border-r border-slate-200 fixed inset-y-0 left-0 z-30">
         <div className="px-5 h-16 flex items-center gap-3 border-b border-slate-200 shrink-0">
           <img
-            src="/src/assets/images/dbm_brand_emblem_1798347398140.jpg"
-            alt="DBM"
-            referrerPolicy="no-referrer"
-            className="w-8 h-8 rounded-lg object-cover shrink-0"
+            src={data.settings.logoDataUrl || brandEmblem}
+            alt={data.settings.businessName || 'DBM'}
+            className="w-9 h-9 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0"
           />
           <div className="min-w-0">
             <div className="font-display font-bold text-slate-900 text-sm leading-none truncate">
@@ -194,13 +194,12 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
             <div className="px-4 h-16 flex items-center justify-between border-b border-slate-200">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
-                  src="/src/assets/images/dbm_brand_emblem_1798347398140.jpg"
-                  alt="DBM"
-                  referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-lg object-cover shrink-0"
+                  src={data.settings.logoDataUrl || brandEmblem}
+                  alt={data.settings.businessName || 'DBM'}
+                  className="w-9 h-9 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0"
                 />
                 <span className="font-bold text-slate-900 text-sm truncate">
-                  {t('appShort', lang)}
+                  {lang === 'bn' ? data.settings.businessNameBn || t('appShort', lang) : data.settings.businessName || t('appShort', lang)}
                 </span>
               </div>
               <button
@@ -240,6 +239,11 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
             >
               <Menu className="w-5 h-5" />
             </button>
+            <img
+              src={data.settings.logoDataUrl || brandEmblem}
+              alt={data.settings.businessName || 'DBM'}
+              className="lg:hidden w-7 h-7 rounded-md object-contain bg-white border border-slate-200 p-0.5 shrink-0"
+            />
             <h1 className="text-[15px] sm:text-base lg:text-lg font-bold text-slate-900 truncate">
               {t(activeScreen, lang)}
             </h1>

@@ -1,11 +1,12 @@
 /**
- * Compresses an uploaded image File into a lightweight JPEG data URL
- * suitable for offline-first local storage and fast mobile rendering.
+ * Compresses an uploaded image File into a lightweight data URL
+ * suitable for offline-first local storage and Cloud Firestore sync.
  */
 export function compressImageFile(
   file: File,
   maxDimension = 360,
-  quality = 0.72
+  quality = 0.72,
+  preserveTransparency = false
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -25,15 +26,35 @@ export function compressImageFile(
           }
         }
         const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           reject(new Error('Canvas context unavailable'));
           return;
         }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
+
+        const isTransparentMime = preserveTransparency && (file.type === 'image/png' || file.type === 'image/webp');
+        if (!isTransparentMime) {
+          // Fill white background so transparent PNGs never turn black on JPEG export
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        let output = isTransparentMime
+          ? canvas.toDataURL('image/png')
+          : canvas.toDataURL('image/jpeg', quality);
+
+        // Fallback to lighter JPEG if PNG exceeds safe storage/Firestore size (~220 KB)
+        if (output.length > 220_000) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          output = canvas.toDataURL('image/jpeg', 0.6);
+        }
+
+        resolve(output);
       };
       img.src = String(reader.result);
     };

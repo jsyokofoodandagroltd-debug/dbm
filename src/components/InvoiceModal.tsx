@@ -78,12 +78,21 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, onClose }) => 
         {/* Printable Invoice Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 text-slate-900">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5 mb-5">
-            <div>
-              <h2 className="text-xl font-bold text-blue-800">
-                {lang === 'bn' ? s.businessNameBn : s.businessName}
-              </h2>
-              <p className="text-xs text-slate-600 mt-1">{s.address}</p>
-              <p className="text-xs text-slate-600 tabular-nums">{s.phone} · {s.email}</p>
+            <div className="flex items-start gap-3">
+              {s.logoDataUrl && (
+                <img
+                  src={s.logoDataUrl}
+                  alt={s.businessName || 'Distributor logo'}
+                  className="w-14 h-14 rounded-lg object-contain bg-white border border-slate-200 p-1 shrink-0"
+                />
+              )}
+              <div>
+                <h2 className="text-xl font-bold text-blue-800">
+                  {lang === 'bn' ? s.businessNameBn : s.businessName}
+                </h2>
+                {s.address && <p className="text-xs text-slate-600 mt-1">{s.address}</p>}
+                <p className="text-xs text-slate-600 tabular-nums">{[s.phone, s.email].filter(Boolean).join(' · ')}</p>
+              </div>
             </div>
             <div className="text-left sm:text-right">
               <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">

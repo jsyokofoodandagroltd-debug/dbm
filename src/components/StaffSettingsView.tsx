@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
-import { Plus, RefreshCw, Download, Upload, RotateCcw, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Plus, RefreshCw, Download, Upload, RotateCcw, X, ImagePlus, Building2 } from 'lucide-react';
 import { useDBM } from '../lib/dbmStore';
 import { downloadJSONBackup } from '../lib/exportUtils';
+import { compressImageFile } from '../lib/imageUtils';
 import { formatBDT, formatNumber, t, todayISO } from '../lib/i18n';
 import type { DBMDatabase, UserRole } from '../types/dbm';
 
@@ -135,10 +136,34 @@ export const SettingsView: React.FC = () => {
     restoreBackup,
     resetDemoData,
     firebaseUser,
+    showToast,
   } = useDBM();
 
   const [form, setForm] = useState(data.settings);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setForm((prev) => ({ ...prev, logoDataUrl: data.settings.logoDataUrl }));
+  }, [data.settings.logoDataUrl]);
+
+  const handleLogoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 320, 0.82, true);
+      setForm((prev) => ({ ...prev, logoDataUrl: dataUrl }));
+      updateSettings({ logoDataUrl: dataUrl });
+    } catch {
+      showToast(lang === 'bn' ? 'লোগো আপলোড করা যায়নি' : 'Failed to process logo image', 'error');
+    }
+    if (logoInputRef.current) logoInputRef.current.value = '';
+  };
+
+  const handleLogoRemove = () => {
+    setForm((prev) => ({ ...prev, logoDataUrl: '' }));
+    updateSettings({ logoDataUrl: '' });
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,6 +192,60 @@ export const SettingsView: React.FC = () => {
         <h3 className="text-sm font-bold text-slate-900">
           {lang === 'bn' ? 'ব্যবসায়িক ও চালান সেটিংস' : 'Business & Invoice Settings'}
         </h3>
+
+        {/* Registered Distributor Logo Upload */}
+        <div className="flex flex-wrap items-center gap-3.5 sm:gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0 p-1.5">
+            {form.logoDataUrl ? (
+              <img
+                src={form.logoDataUrl}
+                alt="Distributor logo"
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <Building2 className="w-7 h-7 text-slate-300" />
+            )}
+          </div>
+          <div className="flex-1 min-w-[180px]">
+            <div className="text-xs font-semibold text-slate-800">
+              {lang === 'bn' ? 'রেজিস্টার্ড ডিস্ট্রিবিউটর লোগো' : 'Registered Distributor Logo'}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+              {lang === 'bn'
+                ? 'এই লোগোটি মেনু, লগইন পেজ এবং প্রিন্ট/PDF চালানে দেখানো হবে (PNG/JPG)'
+                : 'Displayed in sidebar, mobile header, login screen, and invoices (PNG/JPG)'}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-2.5">
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleLogoPick}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => logoInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer"
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                {form.logoDataUrl
+                  ? lang === 'bn' ? 'লোগো পরিবর্তন' : 'Change Logo'
+                  : lang === 'bn' ? 'লোগো আপলোড করুন' : 'Upload Logo'}
+              </button>
+              {form.logoDataUrl && (
+                <button
+                  type="button"
+                  onClick={handleLogoRemove}
+                  className="px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                >
+                  {lang === 'bn' ? 'মুছুন' : 'Remove'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
           <label>
             <span className="text-xs font-medium text-slate-600">{lang === 'bn' ? 'প্রতিষ্ঠানের নাম (বাংলা)' : 'Business Name (Bangla)'}</span>

@@ -7,7 +7,7 @@ import {
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -417,7 +417,86 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             };
         setCurrentUser(resolved);
         safeSetStorage(LOCAL_USER_KEY, JSON.stringify(resolved));
-        testConnection().then((ok) => setFirebaseConnected(ok));
+        testConnection().then((ok) => {
+          setFirebaseConnected(ok);
+          if (ok) {
+            // Pull shared distributor logo/settings, product photos, and customer photos
+            (async () => {
+              try {
+                const distSnap = await getDoc(doc(db, 'distributors', DEFAULT_DISTRIBUTOR_ID));
+                const [prodSnap, custSnap] = await Promise.all([
+                  getDocs(collection(db, 'products')),
+                  getDocs(collection(db, 'customers')),
+                ]);
+                const remoteSettings = distSnap.exists()
+                  ? (distSnap.data() as Partial<DistributorSettings>)
+                  : null;
+                const remoteProducts = prodSnap.docs.map((d) => d.data() as Product);
+                const remoteCustomers = custSnap.docs.map((d) => d.data() as Customer);
+
+                if (remoteSettings || remoteProducts.length > 0 || remoteCustomers.length > 0) {
+                  setData((prev) => {
+                    const nextSettings = remoteSettings
+                      ? {
+                          ...prev.settings,
+                          ...remoteSettings,
+                          logoDataUrl:
+                            remoteSettings.logoDataUrl !== undefined
+                              ? remoteSettings.logoDataUrl
+                              : prev.settings.logoDataUrl,
+                        }
+                      : prev.settings;
+
+                    const prodMap = new Map(prev.products.map((p) => [p.id, p]));
+                    for (const rp of remoteProducts) {
+                      if (!rp?.id) continue;
+                      const local = prodMap.get(rp.id);
+                      if (!local) {
+                        prodMap.set(rp.id, { ...rp, syncStatus: 'synced' });
+                      } else if (local.syncStatus !== 'pending_sync') {
+                        prodMap.set(rp.id, {
+                          ...local,
+                          ...rp,
+                          imageUrl: rp.imageUrl || local.imageUrl,
+                          syncStatus: 'synced',
+                        });
+                      } else if (!local.imageUrl && rp.imageUrl) {
+                        prodMap.set(rp.id, { ...local, imageUrl: rp.imageUrl });
+                      }
+                    }
+
+                    const custMap = new Map(prev.customers.map((c) => [c.id, c]));
+                    for (const rc of remoteCustomers) {
+                      if (!rc?.id) continue;
+                      const local = custMap.get(rc.id);
+                      if (!local) {
+                        custMap.set(rc.id, { ...rc, syncStatus: 'synced' });
+                      } else if (local.syncStatus !== 'pending_sync') {
+                        custMap.set(rc.id, {
+                          ...local,
+                          ...rc,
+                          photoUrl: rc.photoUrl || local.photoUrl,
+                          syncStatus: 'synced',
+                        });
+                      } else if (!local.photoUrl && rc.photoUrl) {
+                        custMap.set(rc.id, { ...local, photoUrl: rc.photoUrl });
+                      }
+                    }
+
+                    return {
+                      ...prev,
+                      settings: nextSettings,
+                      products: Array.from(prodMap.values()),
+                      customers: Array.from(custMap.values()),
+                    };
+                  });
+                }
+              } catch (err) {
+                console.warn('Cloud catalog pull skipped:', err);
+              }
+            })();
+          }
+        });
       }
     });
     return () => unsub();
@@ -504,13 +583,16 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const idx = updatedQueue.findIndex((q) => q.id === item.id);
       if (idx === -1) continue;
       try {
-        // Strip undefined fields and inline base64 data URLs before Firestore write
+        // Remove undefined fields; keep compressed image data URLs within safe Firestore doc size
         const cleanPayload = JSON.parse(JSON.stringify(item.payload));
-        if (typeof cleanPayload.imageUrl === 'string' && cleanPayload.imageUrl.startsWith('data:')) {
+        if (typeof cleanPayload.imageUrl === 'string' && cleanPayload.imageUrl.length > 250_000) {
           delete cleanPayload.imageUrl;
         }
-        if (typeof cleanPayload.photoUrl === 'string' && cleanPayload.photoUrl.startsWith('data:')) {
+        if (typeof cleanPayload.photoUrl === 'string' && cleanPayload.photoUrl.length > 250_000) {
           delete cleanPayload.photoUrl;
+        }
+        if (typeof cleanPayload.logoDataUrl === 'string' && cleanPayload.logoDataUrl.length > 250_000) {
+          delete cleanPayload.logoDataUrl;
         }
         await setDoc(doc(db, item.collection, item.docId), cleanPayload, { merge: true });
         updatedQueue[idx] = {
@@ -1782,14 +1864,25 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // --- SETTINGS / BACKUP ---
   const updateSettings = useCallback(
     (patch: Partial<DistributorSettings>) => {
-      setData((prev) => ({
-        ...prev,
-        settings: { ...prev.settings, ...patch },
-        auditLogs: appendAudit(prev, 'SETTINGS_UPDATE', 'distributor', prev.settings.id, 'ব্যবসায়িক সেটিংস হালনাগাদ'),
-      }));
+      setData((prev) => {
+        const nextSettings: DistributorSettings = { ...prev.settings, ...patch };
+        return {
+          ...prev,
+          settings: nextSettings,
+          auditLogs: appendAudit(prev, 'SETTINGS_UPDATE', 'distributor', prev.settings.id, 'ব্যবসায়িক সেটিংস হালনাগাদ'),
+          syncQueue: enqueueSync(
+            prev,
+            'distributors',
+            nextSettings.id,
+            'set',
+            nextSettings as unknown as Record<string, unknown>,
+            `distributors-${nextSettings.id}-${Date.now()}`
+          ),
+        };
+      });
       showToast(lang === 'bn' ? 'সেটিংস সংরক্ষিত হয়েছে' : 'Settings saved', 'success');
     },
-    [appendAudit, lang, showToast]
+    [appendAudit, enqueueSync, lang, showToast]
   );
 
   const markNotificationRead = useCallback((id: string) => {

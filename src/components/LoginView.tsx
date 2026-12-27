@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Truck, UserCheck, ArrowRight, Globe, Wifi, WifiOff, AlertCircle, Copy, Check, X } from 'lucide-react';
 import { useDBM } from '../lib/dbmStore';
+import brandEmblem from '../assets/images/dbm_brand_emblem_1798347398140.jpg';
+import warehouseHero from '../assets/images/dbm_warehouse_hero_1798347400349.jpg';
 import type { UserProfile } from '../types/dbm';
 
 export const LoginView: React.FC = () => {
@@ -129,23 +131,25 @@ export const LoginView: React.FC = () => {
       {/* Left Brand / Hero Panel */}
       <div className="relative lg:w-1/2 bg-slate-900 text-white flex flex-col justify-between overflow-hidden min-h-[220px] sm:min-h-[260px] lg:min-h-screen">
         <img
-          src="/src/assets/images/dbm_warehouse_hero_1798347400349.jpg"
+          src={warehouseHero}
           alt="Distribution warehouse"
-          referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover opacity-35"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-blue-950/75 to-slate-950/60" />
 
         <div className="relative z-10 p-5 sm:p-6 lg:p-12 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <img
-              src="/src/assets/images/dbm_brand_emblem_1798347398140.jpg"
-              alt="DBM emblem"
-              referrerPolicy="no-referrer"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg object-cover border border-white/20"
+              src={data.settings.logoDataUrl || brandEmblem}
+              alt={data.settings.businessName || 'DBM emblem'}
+              className="w-10 h-10 rounded-lg object-contain bg-white p-0.5 border border-white/30 shrink-0"
             />
-            <span className="font-display font-bold text-base sm:text-lg tracking-tight whitespace-nowrap">
-              DBM
+            <span className="font-display font-bold text-base sm:text-lg tracking-tight truncate">
+              {data.settings.businessNameBn && data.settings.businessNameBn !== 'ডিস্ট্রিবিউটর বিজনেস ম্যানেজমেন্ট'
+                ? lang === 'bn'
+                  ? data.settings.businessNameBn
+                  : data.settings.businessName
+                : 'DBM'}
             </span>
           </div>
           <div className="flex items-center gap-2 text-xs text-slate-200 whitespace-nowrap">
