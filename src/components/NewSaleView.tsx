@@ -17,6 +17,7 @@ import {
 import { useDBM } from '../lib/dbmStore';
 import { formatBDT, formatNumber, t, todayISO } from '../lib/i18n';
 import { compressImageFile } from '../lib/imageUtils';
+import { getProductDisplayImage } from '../lib/productImages';
 import { InvoiceModal } from './InvoiceModal';
 import type { Customer, PaymentMethod, Sale } from '../types/dbm';
 
@@ -366,9 +367,9 @@ export const NewSaleView: React.FC = () => {
                         className="text-left w-full flex-1 flex flex-col cursor-pointer"
                       >
                         <div className="aspect-[4/3] w-full bg-slate-50 border-b border-slate-100 flex items-center justify-center overflow-hidden">
-                          {p.imageUrl ? (
+                          {getProductDisplayImage(p) ? (
                             <img
-                              src={p.imageUrl}
+                              src={getProductDisplayImage(p)}
                               alt={p.nameBn}
                               className="w-full h-full object-cover"
                             />
@@ -483,8 +484,8 @@ export const NewSaleView: React.FC = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <div className="w-8 h-8 rounded bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                          {prod?.imageUrl ? (
-                            <img src={prod.imageUrl} alt={prod.nameBn} className="w-full h-full object-cover" />
+                          {getProductDisplayImage(prod) ? (
+                            <img src={getProductDisplayImage(prod)} alt={prod?.nameBn || 'Product'} className="w-full h-full object-cover" />
                           ) : (
                             <Package className="w-3.5 h-3.5 text-slate-300" />
                           )}
@@ -582,8 +583,8 @@ export const NewSaleView: React.FC = () => {
                         <td className="py-2.5 px-2">
                           <div className="flex items-center gap-2">
                             <div className="w-7 h-7 rounded bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                              {prod?.imageUrl ? (
-                                <img src={prod.imageUrl} alt={prod.nameBn} className="w-full h-full object-cover" />
+                              {getProductDisplayImage(prod) ? (
+                                <img src={getProductDisplayImage(prod)} alt={prod?.nameBn || 'Product'} className="w-full h-full object-cover" />
                               ) : (
                                 <Package className="w-3 h-3 text-slate-300" />
                               )}

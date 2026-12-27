@@ -3,6 +3,7 @@ import { Plus, Search, Pencil, Trash2, X, AlertTriangle, Package, ImagePlus } fr
 import { useDBM } from '../lib/dbmStore';
 import { formatBDT, formatNumber, t } from '../lib/i18n';
 import { compressImageFile } from '../lib/imageUtils';
+import { getProductDisplayImage } from '../lib/productImages';
 import type { Product } from '../types/dbm';
 
 export const ProductsView: React.FC = () => {
@@ -11,7 +12,9 @@ export const ProductsView: React.FC = () => {
   const [catFilter, setCatFilter] = useState('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [quickPhotoTarget, setQuickPhotoTarget] = useState<Product | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const quickFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [form, setForm] = useState({
     name: '',
@@ -108,6 +111,20 @@ export const ProductsView: React.FC = () => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleQuickPhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const target = quickPhotoTarget;
+    if (!file || !target) return;
+    try {
+      const dataUrl = await compressImageFile(file, 360, 0.72);
+      saveProduct({ ...target, imageUrl: dataUrl });
+    } catch {
+      showToast(lang === 'bn' ? 'ছবি আপলোড করা যায়নি' : 'Failed to process image', 'error');
+    }
+    setQuickPhotoTarget(null);
+    if (quickFileInputRef.current) quickFileInputRef.current.value = '';
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.nameBn.trim() || !form.sku.trim()) return;
@@ -137,6 +154,13 @@ export const ProductsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      <input
+        ref={quickFileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleQuickPhotoPick}
+        className="hidden"
+      />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="text-xs text-slate-500">
           {formatNumber(filtered.length, lang)} {lang === 'bn' ? 'টি পণ্য' : 'products'} ·{' '}
@@ -190,13 +214,25 @@ export const ProductsView: React.FC = () => {
             return (
               <div key={p.id} className="p-3.5 space-y-2.5">
                 <div className="flex items-start gap-3">
-                  <div className="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
-                    {p.imageUrl ? (
-                      <img src={p.imageUrl} alt={p.nameBn} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    disabled={!isAdmin}
+                    onClick={() => {
+                      if (!isAdmin) return;
+                      setQuickPhotoTarget(p);
+                      quickFileInputRef.current?.click();
+                    }}
+                    title={isAdmin ? (lang === 'bn' ? 'ছবি পরিবর্তন করতে ট্যাপ করুন' : 'Tap to change photo') : undefined}
+                    className={`relative w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0 ${
+                      isAdmin ? 'cursor-pointer hover:border-blue-400' : 'cursor-default'
+                    }`}
+                  >
+                    {getProductDisplayImage(p) ? (
+                      <img src={getProductDisplayImage(p)} alt={p.nameBn} className="w-full h-full object-cover" />
                     ) : (
                       <Package className="w-5 h-5 text-slate-400" />
                     )}
-                  </div>
+                  </button>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-bold text-slate-900 truncate">{lang === 'bn' ? p.nameBn : p.name}</div>
                     <div className="text-[11px] text-slate-500 font-mono mt-0.5">
@@ -280,17 +316,29 @@ export const ProductsView: React.FC = () => {
                   <tr key={p.id} className="hover:bg-slate-50">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
-                          {p.imageUrl ? (
+                        <button
+                          type="button"
+                          disabled={!isAdmin}
+                          onClick={() => {
+                            if (!isAdmin) return;
+                            setQuickPhotoTarget(p);
+                            quickFileInputRef.current?.click();
+                          }}
+                          title={isAdmin ? (lang === 'bn' ? 'ছবি পরিবর্তন করতে ক্লিক করুন' : 'Click to upload photo') : undefined}
+                          className={`w-10 h-10 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0 ${
+                            isAdmin ? 'cursor-pointer hover:border-blue-400' : 'cursor-default'
+                          }`}
+                        >
+                          {getProductDisplayImage(p) ? (
                             <img
-                              src={p.imageUrl}
+                              src={getProductDisplayImage(p)}
                               alt={p.nameBn}
                               className="w-full h-full object-cover"
                             />
                           ) : (
                             <Package className="w-4 h-4 text-slate-400" />
                           )}
-                        </div>
+                        </button>
                         <div className="min-w-0">
                           <div className="font-semibold text-slate-900 truncate">{lang === 'bn' ? p.nameBn : p.name}</div>
                           <div className="text-[11px] text-slate-500 font-mono">
@@ -381,8 +429,24 @@ export const ProductsView: React.FC = () => {
               {/* Product Image Picker */}
               <div className="sm:col-span-2 flex flex-wrap items-center gap-3 sm:gap-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
                 <div className="w-16 h-16 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
-                  {form.imageUrl ? (
-                    <img src={form.imageUrl} alt="Product preview" className="w-full h-full object-cover" />
+                  {getProductDisplayImage({
+                    imageUrl: form.imageUrl,
+                    category: form.category,
+                    name: form.name,
+                    nameBn: form.nameBn,
+                    sku: form.sku,
+                  }) ? (
+                    <img
+                      src={getProductDisplayImage({
+                        imageUrl: form.imageUrl,
+                        category: form.category,
+                        name: form.name,
+                        nameBn: form.nameBn,
+                        sku: form.sku,
+                      })}
+                      alt="Product preview"
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <Package className="w-6 h-6 text-slate-300" />
                   )}

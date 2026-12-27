@@ -128,6 +128,7 @@ export const SettingsView: React.FC = () => {
   const {
     data,
     lang,
+    currentUser,
     updateSettings,
     syncNow,
     retryFailedSyncs,
@@ -139,6 +140,7 @@ export const SettingsView: React.FC = () => {
     showToast,
   } = useDBM();
 
+  const isAdmin = currentUser?.role === 'admin';
   const [form, setForm] = useState(data.settings);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
@@ -193,6 +195,14 @@ export const SettingsView: React.FC = () => {
           {lang === 'bn' ? 'ব্যবসায়িক ও চালান সেটিংস' : 'Business & Invoice Settings'}
         </h3>
 
+        {!isAdmin && (
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+            {lang === 'bn'
+              ? 'প্রতিষ্ঠানের তথ্য, লোগো ও চালান সেটিংস পরিবর্তন করতে অ্যাডমিন অ্যাকাউন্ট দিয়ে প্রবেশ করুন।'
+              : 'Sign in as Admin to edit business details, logo, and invoice settings.'}
+          </div>
+        )}
+
         {/* Registered Distributor Logo Upload */}
         <div className="flex flex-wrap items-center gap-3.5 sm:gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
           <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0 p-1.5">
@@ -223,29 +233,34 @@ export const SettingsView: React.FC = () => {
                 onChange={handleLogoPick}
                 className="hidden"
               />
-              <button
-                type="button"
-                onClick={() => logoInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer"
-              >
-                <ImagePlus className="w-3.5 h-3.5" />
-                {form.logoDataUrl
-                  ? lang === 'bn' ? 'লোগো পরিবর্তন' : 'Change Logo'
-                  : lang === 'bn' ? 'লোগো আপলোড করুন' : 'Upload Logo'}
-              </button>
-              {form.logoDataUrl && (
-                <button
-                  type="button"
-                  onClick={handleLogoRemove}
-                  className="px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
-                >
-                  {lang === 'bn' ? 'মুছুন' : 'Remove'}
-                </button>
+              {isAdmin && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    {form.logoDataUrl
+                      ? lang === 'bn' ? 'লোগো পরিবর্তন' : 'Change Logo'
+                      : lang === 'bn' ? 'লোগো আপলোড করুন' : 'Upload Logo'}
+                  </button>
+                  {form.logoDataUrl && (
+                    <button
+                      type="button"
+                      onClick={handleLogoRemove}
+                      className="px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                    >
+                      {lang === 'bn' ? 'মুছুন' : 'Remove'}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
         </div>
 
+        <fieldset disabled={!isAdmin} className="space-y-4 disabled:opacity-75">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
           <label>
             <span className="text-xs font-medium text-slate-600">{lang === 'bn' ? 'প্রতিষ্ঠানের নাম (বাংলা)' : 'Business Name (Bangla)'}</span>
@@ -291,9 +306,12 @@ export const SettingsView: React.FC = () => {
             <input value={form.invoiceFooter} onChange={(e) => setForm({ ...form, invoiceFooter: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg" />
           </label>
         </div>
-        <button type="submit" className="px-5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer">
-          {t('save', lang)}
-        </button>
+        {isAdmin && (
+          <button type="submit" className="px-5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer">
+            {t('save', lang)}
+          </button>
+        )}
+        </fieldset>
       </form>
 
       {/* Offline Sync Queue & Backup/Restore */}
@@ -331,21 +349,25 @@ export const SettingsView: React.FC = () => {
             <Download className="w-3.5 h-3.5" />
             {lang === 'bn' ? 'JSON ব্যাকআপ ডাউনলোড' : 'Download JSON Backup'}
           </button>
-          <input ref={fileRef} type="file" accept="application/json" onChange={handleRestore} className="hidden" />
-          <button
-            onClick={() => fileRef.current?.click()}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            {lang === 'bn' ? 'ব্যাকআপ ফাইল রিস্টোর' : 'Restore Backup JSON'}
-          </button>
-          <button
-            onClick={resetDemoData}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            {lang === 'bn' ? 'সব ডেটা পরিষ্কার করুন' : 'Clear All Data'}
-          </button>
+          {isAdmin && (
+            <>
+              <input ref={fileRef} type="file" accept="application/json" onChange={handleRestore} className="hidden" />
+              <button
+                onClick={() => fileRef.current?.click()}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {lang === 'bn' ? 'ব্যাকআপ ফাইল রিস্টোর' : 'Restore Backup JSON'}
+              </button>
+              <button
+                onClick={resetDemoData}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {lang === 'bn' ? 'সব ডেটা পরিষ্কার করুন' : 'Clear All Data'}
+              </button>
+            </>
+          )}
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">

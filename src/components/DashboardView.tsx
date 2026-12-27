@@ -180,7 +180,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
     { id: 'accounts', icon: BookOpen, iconBg: 'bg-blue-900', roles: ['admin'] },
     { id: 'reports', icon: BarChart3, iconBg: 'bg-violet-700', roles: ['admin', 'sales'] },
     { id: 'staff', icon: UserCog, iconBg: 'bg-slate-800', roles: ['admin'] },
-    { id: 'settings', icon: Settings, iconBg: 'bg-zinc-700', roles: ['admin'] },
+    { id: 'settings', icon: Settings, iconBg: 'bg-zinc-700', roles: ['admin', 'sales', 'delivery'] },
   ];
   const quickMenuItems = allQuickMenuItems.filter((item) => item.roles.includes(role));
 

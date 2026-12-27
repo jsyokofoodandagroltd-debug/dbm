@@ -52,7 +52,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'accounts', icon: BookOpen, roles: ['admin'], section: 'finance' },
   { id: 'reports', icon: BarChart3, roles: ['admin', 'sales'], section: 'admin' },
   { id: 'staff', icon: UserCog, roles: ['admin'], section: 'admin' },
-  { id: 'settings', icon: Settings, roles: ['admin'], section: 'admin' },
+  { id: 'settings', icon: Settings, roles: ['admin', 'sales', 'delivery'], section: 'admin' },
 ];
 
 interface AppShellProps {
@@ -329,6 +329,20 @@ export const AppShell: React.FC<AppShellProps> = ({ activeScreen, onNavigate, ch
                 </div>
               )}
             </div>
+
+            {/* Quick Settings Access */}
+            <button
+              onClick={() => handleNav('settings')}
+              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg transition-colors shrink-0 cursor-pointer ${
+                activeScreen === 'settings'
+                  ? 'bg-blue-700 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+              title={t('settings', lang)}
+              aria-label={t('settings', lang)}
+            >
+              <Settings className="w-4 h-4" />
+            </button>
 
             {/* Language Switch */}
             <button
