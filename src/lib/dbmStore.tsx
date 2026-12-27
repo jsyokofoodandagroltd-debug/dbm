@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
@@ -178,6 +180,9 @@ interface DBMContextValue {
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
 
   // Auth
+  authError: string | null;
+  authErrorCode: string | null;
+  clearAuthError: () => void;
   loginWithGoogle: () => Promise<void>;
   loginAsRoleProfile: (user: UserProfile) => void;
   logout: () => Promise<void>;
@@ -256,6 +261,84 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [isSyncing, setIsSyncing] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+    setAuthErrorCode(null);
+  }, []);
+
+  const formatAuthError = useCallback(
+    (err: unknown): { code: string; message: string } => {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err && typeof (err as { code: unknown }).code === 'string'
+          ? (err as { code: string }).code
+          : 'auth/unknown';
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      switch (code) {
+        case 'auth/unauthorized-domain':
+          return {
+            code,
+            message:
+              lang === 'bn'
+                ? `এই ডোমেইনটি (${host}) Firebase-এ অনুমোদিত নয়। Firebase Console → Authentication → Settings → Authorized domains-এ "${host}" যোগ করুন।`
+                : `This domain (${host}) is not authorized in Firebase. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`,
+          };
+        case 'auth/popup-closed-by-user':
+          return {
+            code,
+            message:
+              lang === 'bn'
+                ? 'লগইন পপআপটি বন্ধ করে দেওয়া হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+                : 'Sign-in popup was closed before completing. Please try again.',
+          };
+        case 'auth/cancelled-popup-request':
+          return {
+            code,
+            message:
+              lang === 'bn'
+                ? 'অন্য একটি লগইন উইন্ডো খোলা থাকায় অনুরোধটি বাতিল হয়েছে। আবার ক্লিক করুন।'
+                : 'Sign-in request was cancelled because another popup was opened. Please try again.',
+          };
+        case 'auth/network-request-failed':
+          return {
+            code,
+            message:
+              lang === 'bn'
+                ? 'ইন্টারনেট সংযোগে সমস্যা হয়েছে। নেটওয়ার্ক যাচাই করে আবার চেষ্টা করুন।'
+                : 'Network error during sign-in. Check your connection and try again.',
+          };
+        case 'auth/operation-not-allowed':
+          return {
+            code,
+            message:
+              lang === 'bn'
+                ? 'Firebase-এ Google Sign-In চালু নেই। Firebase Console → Authentication → Sign-in method থেকে Google চালু করুন।'
+                : 'Google Sign-In is disabled in Firebase. Enable it under Authentication → Sign-in method.',
+          };
+        case 'auth/popup-blocked':
+          return {
+            code,
+            message:
+              lang === 'bn'
+                ? 'ব্রাউজার পপআপ ব্লক করেছে। রিডাইরেক্টের মাধ্যমে লগইন করার চেষ্টা করা হচ্ছে।'
+                : 'Browser blocked the popup. Trying redirect sign-in instead.',
+          };
+        default:
+          return {
+            code,
+            message:
+              err instanceof Error
+                ? err.message
+                : lang === 'bn'
+                ? 'Google লগইন ব্যর্থ হয়েছে। আবার চেষ্টা করুন।'
+                : 'Google Sign-In failed. Please try again.',
+          };
+      }
+    },
+    [lang]
+  );
 
   const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, type });
@@ -298,10 +381,20 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Firebase Auth & connection probe
   useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      const formatted = formatAuthError(err);
+      if (formatted.code !== 'auth/null-user') {
+        setAuthErrorCode(formatted.code);
+        setAuthError(formatted.message);
+      }
+    });
+
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       setFirebaseUser(fbUser);
       setFirebaseReady(true);
       if (fbUser) {
+        setAuthError(null);
+        setAuthErrorCode(null);
         const isBootAdmin = fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
         const matched = data.users.find(
           (u) => u.uid === fbUser.uid || u.email.toLowerCase() === fbUser.email?.toLowerCase()
@@ -493,16 +586,30 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Auth actions
   const loginWithGoogle = useCallback(async () => {
+    setAuthError(null);
+    setAuthErrorCode(null);
     try {
       await signInWithPopup(auth, googleProvider);
       showToast(lang === 'bn' ? 'সফলভাবে লগইন হয়েছে' : 'Signed in successfully', 'success');
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Google Sign-In failed',
-        'error'
-      );
+      const formatted = formatAuthError(err);
+      if (formatted.code === 'auth/popup-blocked') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          const rf = formatAuthError(redirectErr);
+          setAuthErrorCode(rf.code);
+          setAuthError(rf.message);
+          showToast(rf.message, 'error');
+          return;
+        }
+      }
+      setAuthErrorCode(formatted.code);
+      setAuthError(formatted.message);
+      showToast(formatted.message, 'error');
     }
-  }, [lang, showToast]);
+  }, [formatAuthError, lang, showToast]);
 
   const loginAsRoleProfile = useCallback(
     (user: UserProfile) => {
@@ -1733,6 +1840,9 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isSyncing,
     toast,
     showToast,
+    authError,
+    authErrorCode,
+    clearAuthError,
     loginWithGoogle,
     loginAsRoleProfile,
     logout,

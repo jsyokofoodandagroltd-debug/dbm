@@ -1,12 +1,34 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Truck, UserCheck, ArrowRight, Globe, Wifi, WifiOff } from 'lucide-react';
+import { ShieldCheck, Truck, UserCheck, ArrowRight, Globe, Wifi, WifiOff, AlertCircle, Copy, Check, X } from 'lucide-react';
 import { useDBM } from '../lib/dbmStore';
 import type { UserProfile } from '../types/dbm';
 
 export const LoginView: React.FC = () => {
-  const { data, lang, setLang, isOnline, loginWithGoogle, loginAsRoleProfile } = useDBM();
+  const {
+    data,
+    lang,
+    setLang,
+    isOnline,
+    authError,
+    authErrorCode,
+    clearAuthError,
+    loginWithGoogle,
+    loginAsRoleProfile,
+  } = useDBM();
   const [selectedRole, setSelectedRole] = useState<'admin' | 'sales' | 'delivery'>('admin');
   const [signingIn, setSigningIn] = useState(false);
+  const [copiedDomain, setCopiedDomain] = useState(false);
+
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+  const handleCopyDomain = async () => {
+    try {
+      await navigator.clipboard.writeText(currentHost);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      // Ignore clipboard failures on restricted browsers
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
@@ -220,6 +242,51 @@ export const LoginView: React.FC = () => {
                 : 'Continue with Google (Cloud Sync)'}
             </span>
           </button>
+
+          {authError && (
+            <div className="mt-3 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs leading-relaxed">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <p className="font-medium break-words">{authError}</p>
+                  {authErrorCode === 'auth/unauthorized-domain' && currentHost && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <code className="px-2 py-1 rounded bg-white border border-red-200 text-[11px] font-mono text-red-800 break-all">
+                        {currentHost}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={handleCopyDomain}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-700 hover:bg-red-800 text-white text-[11px] font-semibold cursor-pointer"
+                      >
+                        {copiedDomain ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedDomain
+                          ? lang === 'bn'
+                            ? 'কপি হয়েছে'
+                            : 'Copied'
+                          : lang === 'bn'
+                          ? 'ডোমেইন কপি করুন'
+                          : 'Copy domain'}
+                      </button>
+                    </div>
+                  )}
+                  <p className="text-[11px] text-red-700">
+                    {lang === 'bn'
+                      ? 'এখনই কাজ করতে চাইলে নিচে থেকে রোল সিলেক্ট করে "নির্বাচিত রোলে প্রবেশ করুন" বাটনে ক্লিক করুন।'
+                      : 'To start working immediately, select a role below and tap "Open Selected Role Workspace".'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearAuthError}
+                  aria-label="Dismiss error"
+                  className="text-red-500 hover:text-red-700 p-0.5 shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="my-6 flex items-center gap-3 text-xs text-slate-400">
             <div className="h-px flex-1 bg-slate-200" />
