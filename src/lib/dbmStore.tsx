@@ -253,7 +253,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
     try {
-      const saved = localStorage.getItem(LOCAL_USER_KEY);
+      const saved = safeGetStorage(LOCAL_USER_KEY);
       return saved ? (JSON.parse(saved) as UserProfile) : null;
     } catch {
       return null;
@@ -350,7 +350,9 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Persist locally on every state change (offline-first durability)
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      }
     } catch (e) {
       console.error('Local persistence failed:', e);
     }
@@ -381,122 +383,170 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Firebase Auth & connection probe
   useEffect(() => {
-    getRedirectResult(auth).catch((err) => {
-      const formatted = formatAuthError(err);
-      if (formatted.code !== 'auth/null-user') {
-        setAuthErrorCode(formatted.code);
-        setAuthError(formatted.message);
-      }
-    });
+    try {
+      getRedirectResult(auth).catch((err) => {
+        const formatted = formatAuthError(err);
+        if (formatted.code !== 'auth/null-user') {
+          setAuthErrorCode(formatted.code);
+          setAuthError(formatted.message);
+        }
+      });
+    } catch {
+      // Ignore redirect probe errors in restricted browsers
+    }
 
     const unsub = onAuthStateChanged(auth, (fbUser) => {
-      setFirebaseUser(fbUser);
-      setFirebaseReady(true);
-      if (fbUser) {
-        setAuthError(null);
-        setAuthErrorCode(null);
-        const isBootAdmin = fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
-        const matched = data.users.find(
-          (u) => u.uid === fbUser.uid || u.email.toLowerCase() === fbUser.email?.toLowerCase()
-        );
-        const resolved: UserProfile = matched
-          ? { ...matched, uid: fbUser.uid, role: isBootAdmin ? 'admin' : matched.role }
-          : {
-              uid: fbUser.uid,
-              distributorId: DEFAULT_DISTRIBUTOR_ID,
-              name: fbUser.displayName || fbUser.email || 'Authorized User',
-              email: fbUser.email || '',
-              phone: '',
-              role: isBootAdmin ? 'admin' : 'sales',
-              status: 'active',
-              salary: 0,
-              dailySalesTarget: 0,
-              collectionTarget: 0,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            };
-        setCurrentUser(resolved);
-        safeSetStorage(LOCAL_USER_KEY, JSON.stringify(resolved));
-        testConnection().then((ok) => {
-          setFirebaseConnected(ok);
-          if (ok) {
-            // Pull shared distributor logo/settings, product photos, and customer photos
-            (async () => {
-              try {
-                const distSnap = await getDoc(doc(db, 'distributors', DEFAULT_DISTRIBUTOR_ID));
-                const [prodSnap, custSnap] = await Promise.all([
-                  getDocs(collection(db, 'products')),
-                  getDocs(collection(db, 'customers')),
-                ]);
-                const remoteSettings = distSnap.exists()
-                  ? (distSnap.data() as Partial<DistributorSettings>)
-                  : null;
-                const remoteProducts = prodSnap.docs.map((d) => d.data() as Product);
-                const remoteCustomers = custSnap.docs.map((d) => d.data() as Customer);
+      try {
+        setFirebaseUser(fbUser);
+        setFirebaseReady(true);
+        if (fbUser) {
+          setAuthError(null);
+          setAuthErrorCode(null);
+          const isBootAdmin = fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+          const matched = data.users.find(
+            (u) => u.uid === fbUser.uid || u.email.toLowerCase() === fbUser.email?.toLowerCase()
+          );
+          const resolved: UserProfile = matched
+            ? { ...matched, uid: fbUser.uid, role: isBootAdmin ? 'admin' : matched.role }
+            : {
+                uid: fbUser.uid,
+                distributorId: DEFAULT_DISTRIBUTOR_ID,
+                name: fbUser.displayName || fbUser.email || 'Authorized User',
+                email: fbUser.email || '',
+                phone: '',
+                role: isBootAdmin ? 'admin' : 'sales',
+                status: 'active',
+                salary: 0,
+                dailySalesTarget: 0,
+                collectionTarget: 0,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+              };
+          setCurrentUser(resolved);
+          safeSetStorage(LOCAL_USER_KEY, JSON.stringify(resolved));
+          testConnection().then((ok) => {
+            setFirebaseConnected(ok);
+            if (ok) {
+              // Pull shared distributor logo/settings, product photos, and customer photos
+              (async () => {
+                try {
+                  const distSnap = await getDoc(doc(db, 'distributors', DEFAULT_DISTRIBUTOR_ID));
+                  const [prodSnap, custSnap] = await Promise.all([
+                    getDocs(collection(db, 'products')),
+                    getDocs(collection(db, 'customers')),
+                  ]);
+                  const remoteSettings = distSnap.exists()
+                    ? (distSnap.data() as Partial<DistributorSettings>)
+                    : null;
+                  const remoteProducts = prodSnap.docs.map((d) => d.data() as Partial<Product>);
+                  const remoteCustomers = custSnap.docs.map((d) => d.data() as Partial<Customer>);
 
-                if (remoteSettings || remoteProducts.length > 0 || remoteCustomers.length > 0) {
-                  setData((prev) => {
-                    const nextSettings = remoteSettings
-                      ? {
-                          ...prev.settings,
-                          ...remoteSettings,
-                          logoDataUrl:
-                            remoteSettings.logoDataUrl !== undefined
-                              ? remoteSettings.logoDataUrl
-                              : prev.settings.logoDataUrl,
+                  if (remoteSettings || remoteProducts.length > 0 || remoteCustomers.length > 0) {
+                    setData((prev) => {
+                      const nextSettings: DistributorSettings = remoteSettings
+                        ? {
+                            ...prev.settings,
+                            ...remoteSettings,
+                            businessName: remoteSettings.businessName || prev.settings.businessName,
+                            businessNameBn: remoteSettings.businessNameBn || prev.settings.businessNameBn,
+                            address: remoteSettings.address ?? prev.settings.address,
+                            phone: remoteSettings.phone ?? prev.settings.phone,
+                            email: remoteSettings.email ?? prev.settings.email,
+                            bkashNumber: remoteSettings.bkashNumber ?? prev.settings.bkashNumber,
+                            nagadNumber: remoteSettings.nagadNumber ?? prev.settings.nagadNumber,
+                            bankAccount: remoteSettings.bankAccount ?? prev.settings.bankAccount,
+                            invoiceFooter: remoteSettings.invoiceFooter ?? prev.settings.invoiceFooter,
+                            invoicePrefix: remoteSettings.invoicePrefix || prev.settings.invoicePrefix,
+                            logoDataUrl:
+                              remoteSettings.logoDataUrl !== undefined
+                                ? remoteSettings.logoDataUrl
+                                : prev.settings.logoDataUrl,
+                          }
+                        : prev.settings;
+
+                      const prodMap = new Map(prev.products.map((p) => [p.id, p]));
+                      for (const rp of remoteProducts) {
+                        if (!rp?.id) continue;
+                        const local = prodMap.get(rp.id);
+                        const safeProduct: Product = {
+                          id: rp.id,
+                          distributorId: rp.distributorId || local?.distributorId || prev.settings.id,
+                          name: rp.name || local?.name || rp.nameBn || 'Unnamed Product',
+                          nameBn: rp.nameBn || local?.nameBn || rp.name || 'পণ্য',
+                          sku: rp.sku || local?.sku || rp.id,
+                          category: rp.category || local?.category || 'অন্যান্য',
+                          unit: rp.unit || local?.unit || 'পিস',
+                          cartonSize: Number(rp.cartonSize ?? local?.cartonSize ?? 1) || 1,
+                          purchasePrice: Number(rp.purchasePrice ?? local?.purchasePrice ?? 0) || 0,
+                          wholesalePrice: Number(rp.wholesalePrice ?? local?.wholesalePrice ?? 0) || 0,
+                          retailPrice: Number(rp.retailPrice ?? local?.retailPrice ?? 0) || 0,
+                          openingStock: Number(rp.openingStock ?? local?.openingStock ?? 0) || 0,
+                          currentStock: Number(rp.currentStock ?? local?.currentStock ?? 0) || 0,
+                          lowStockThreshold: Number(rp.lowStockThreshold ?? local?.lowStockThreshold ?? 10) || 10,
+                          batchNo: rp.batchNo || local?.batchNo || '—',
+                          expiryDate: rp.expiryDate || local?.expiryDate || '',
+                          freeOffer: rp.freeOffer ?? local?.freeOffer,
+                          imageUrl: rp.imageUrl || local?.imageUrl,
+                          syncStatus: 'synced',
+                          updatedAt: rp.updatedAt || local?.updatedAt || new Date().toISOString(),
+                        };
+                        if (!local) {
+                          prodMap.set(rp.id, safeProduct);
+                        } else if (local.syncStatus !== 'pending_sync') {
+                          prodMap.set(rp.id, safeProduct);
+                        } else if (!local.imageUrl && rp.imageUrl) {
+                          prodMap.set(rp.id, { ...local, imageUrl: rp.imageUrl });
                         }
-                      : prev.settings;
-
-                    const prodMap = new Map(prev.products.map((p) => [p.id, p]));
-                    for (const rp of remoteProducts) {
-                      if (!rp?.id) continue;
-                      const local = prodMap.get(rp.id);
-                      if (!local) {
-                        prodMap.set(rp.id, { ...rp, syncStatus: 'synced' });
-                      } else if (local.syncStatus !== 'pending_sync') {
-                        prodMap.set(rp.id, {
-                          ...local,
-                          ...rp,
-                          imageUrl: rp.imageUrl || local.imageUrl,
-                          syncStatus: 'synced',
-                        });
-                      } else if (!local.imageUrl && rp.imageUrl) {
-                        prodMap.set(rp.id, { ...local, imageUrl: rp.imageUrl });
                       }
-                    }
 
-                    const custMap = new Map(prev.customers.map((c) => [c.id, c]));
-                    for (const rc of remoteCustomers) {
-                      if (!rc?.id) continue;
-                      const local = custMap.get(rc.id);
-                      if (!local) {
-                        custMap.set(rc.id, { ...rc, syncStatus: 'synced' });
-                      } else if (local.syncStatus !== 'pending_sync') {
-                        custMap.set(rc.id, {
-                          ...local,
-                          ...rc,
-                          photoUrl: rc.photoUrl || local.photoUrl,
+                      const custMap = new Map(prev.customers.map((c) => [c.id, c]));
+                      for (const rc of remoteCustomers) {
+                        if (!rc?.id) continue;
+                        const local = custMap.get(rc.id);
+                        const nowIso = new Date().toISOString();
+                        const safeCustomer: Customer = {
+                          id: rc.id,
+                          distributorId: rc.distributorId || local?.distributorId || prev.settings.id,
+                          shopName: rc.shopName || local?.shopName || rc.ownerName || 'কাস্টমার',
+                          ownerName: rc.ownerName || local?.ownerName || rc.shopName || '',
+                          mobile: rc.mobile || local?.mobile || '',
+                          address: rc.address || local?.address || '',
+                          area: rc.area || local?.area || '',
+                          category: rc.category || local?.category || 'Wholesale',
+                          creditLimit: Number(rc.creditLimit ?? local?.creditLimit ?? 0) || 0,
+                          previousDue: Number(rc.previousDue ?? local?.previousDue ?? 0) || 0,
+                          currentDue: Number(rc.currentDue ?? local?.currentDue ?? 0) || 0,
+                          photoUrl: rc.photoUrl || local?.photoUrl,
                           syncStatus: 'synced',
-                        });
-                      } else if (!local.photoUrl && rc.photoUrl) {
-                        custMap.set(rc.id, { ...local, photoUrl: rc.photoUrl });
+                          createdAt: rc.createdAt || local?.createdAt || nowIso,
+                          updatedAt: rc.updatedAt || local?.updatedAt || nowIso,
+                        };
+                        if (!local) {
+                          custMap.set(rc.id, safeCustomer);
+                        } else if (local.syncStatus !== 'pending_sync') {
+                          custMap.set(rc.id, safeCustomer);
+                        } else if (!local.photoUrl && rc.photoUrl) {
+                          custMap.set(rc.id, { ...local, photoUrl: rc.photoUrl });
+                        }
                       }
-                    }
 
-                    return {
-                      ...prev,
-                      settings: nextSettings,
-                      products: Array.from(prodMap.values()),
-                      customers: Array.from(custMap.values()),
-                    };
-                  });
+                      return {
+                        ...prev,
+                        settings: nextSettings,
+                        products: Array.from(prodMap.values()),
+                        customers: Array.from(custMap.values()),
+                      };
+                    });
+                  }
+                } catch (err) {
+                  console.warn('Cloud catalog pull skipped:', err);
                 }
-              } catch (err) {
-                console.warn('Cloud catalog pull skipped:', err);
-              }
-            })();
-          }
-        });
+              })();
+            }
+          });
+        }
+      } catch (err) {
+        console.warn('Auth state handler error:', err);
       }
     });
     return () => unsub();

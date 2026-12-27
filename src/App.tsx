@@ -102,13 +102,31 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Er
             <div className="text-xs font-mono bg-slate-100 text-slate-700 rounded-lg p-3 break-words text-left">
               {this.state.message}
             </div>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="w-full py-2.5 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold cursor-pointer"
-            >
-              পুনরায় লোড করুন
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="w-full py-2.5 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold cursor-pointer"
+              >
+                পুনরায় লোড করুন
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.localStorage.removeItem('dbm_active_local_user');
+                    window.localStorage.removeItem('dbm_offline_database_v1');
+                    window.localStorage.removeItem('dbm_offline_database_v2_clean');
+                  } catch {
+                    // Ignore storage errors
+                  }
+                  window.location.reload();
+                }}
+                className="w-full py-2 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium cursor-pointer"
+              >
+                ক্যাশ পরিষ্কার করে আবার চালু করুন
+              </button>
+            </div>
           </div>
         </div>
       );
