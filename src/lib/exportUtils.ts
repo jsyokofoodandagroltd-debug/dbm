@@ -47,6 +47,9 @@ export function downloadJSONBackup(data: unknown, fileName: string): void {
   const a = document.createElement('a');
   a.href = url;
   a.download = `${fileName}.json`;
+  a.style.display = 'none';
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

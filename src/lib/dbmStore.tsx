@@ -7,7 +7,7 @@ import {
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -431,18 +431,78 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               (async () => {
                 try {
                   const distSnap = await getDoc(doc(db, 'distributors', DEFAULT_DISTRIBUTOR_ID));
-                  const [prodSnap, custSnap] = await Promise.all([
-                    getDocs(collection(db, 'products')),
-                    getDocs(collection(db, 'customers')),
+                  const [
+                    prodSnap,
+                    custSnap,
+                    supSnap,
+                    saleSnap,
+                    paySnap,
+                    purSnap,
+                    moveSnap,
+                    delSnap,
+                    expSnap,
+                    retSnap,
+                    attSnap,
+                  ] = await Promise.all([
+                    getDocs(collection(db, 'products')).catch(() => null),
+                    getDocs(collection(db, 'customers')).catch(() => null),
+                    getDocs(collection(db, 'suppliers')).catch(() => null),
+                    getDocs(collection(db, 'sales')).catch(() => null),
+                    getDocs(collection(db, 'payments')).catch(() => null),
+                    getDocs(collection(db, 'purchases')).catch(() => null),
+                    getDocs(collection(db, 'stock_movements')).catch(() => null),
+                    getDocs(collection(db, 'deliveries')).catch(() => null),
+                    getDocs(collection(db, 'expenses')).catch(() => null),
+                    getDocs(collection(db, 'returns')).catch(() => null),
+                    getDocs(collection(db, 'attendance')).catch(() => null),
                   ]);
                   const remoteSettings = distSnap.exists()
                     ? (distSnap.data() as Partial<DistributorSettings>)
                     : null;
-                  const remoteProducts = prodSnap.docs.map((d) => d.data() as Partial<Product>);
-                  const remoteCustomers = custSnap.docs.map((d) => d.data() as Partial<Customer>);
+                  const remoteProducts = prodSnap ? prodSnap.docs.map((d) => d.data() as Partial<Product>) : [];
+                  const remoteCustomers = custSnap ? custSnap.docs.map((d) => d.data() as Partial<Customer>) : [];
+                  const remoteSuppliers = supSnap ? supSnap.docs.map((d) => d.data() as Supplier) : [];
+                  const remoteSales = saleSnap ? saleSnap.docs.map((d) => d.data() as Sale) : [];
+                  const remotePayments = paySnap ? paySnap.docs.map((d) => d.data() as Payment) : [];
+                  const remotePurchases = purSnap ? purSnap.docs.map((d) => d.data() as Purchase) : [];
+                  const remoteMoves = moveSnap ? moveSnap.docs.map((d) => d.data() as StockMovement) : [];
+                  const remoteDeliveries = delSnap ? delSnap.docs.map((d) => d.data() as Delivery) : [];
+                  const remoteExpenses = expSnap ? expSnap.docs.map((d) => d.data() as Expense) : [];
+                  const remoteReturns = retSnap ? retSnap.docs.map((d) => d.data() as ReturnRecord) : [];
+                  const remoteAttendance = attSnap ? attSnap.docs.map((d) => d.data() as AttendanceRecord) : [];
 
-                  if (remoteSettings || remoteProducts.length > 0 || remoteCustomers.length > 0) {
+                  const hasAnyRemote =
+                    Boolean(remoteSettings) ||
+                    remoteProducts.length > 0 ||
+                    remoteCustomers.length > 0 ||
+                    remoteSuppliers.length > 0 ||
+                    remoteSales.length > 0 ||
+                    remotePayments.length > 0 ||
+                    remotePurchases.length > 0 ||
+                    remoteMoves.length > 0 ||
+                    remoteDeliveries.length > 0 ||
+                    remoteExpenses.length > 0 ||
+                    remoteReturns.length > 0 ||
+                    remoteAttendance.length > 0;
+
+                  if (hasAnyRemote) {
                     setData((prev) => {
+                      const mergeById = <T extends { id: string; syncStatus?: string }>(
+                        localList: T[],
+                        remoteList: T[]
+                      ): T[] => {
+                        if (remoteList.length === 0) return localList;
+                        const map = new Map(localList.map((item) => [item.id, item]));
+                        for (const remote of remoteList) {
+                          if (!remote?.id) continue;
+                          const local = map.get(remote.id);
+                          if (!local || local.syncStatus !== 'pending_sync') {
+                            map.set(remote.id, { ...local, ...remote, syncStatus: 'synced' } as T);
+                          }
+                        }
+                        return Array.from(map.values());
+                      };
+
                       const nextSettings: DistributorSettings = remoteSettings
                         ? {
                             ...prev.settings,
@@ -457,6 +517,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                             bankAccount: remoteSettings.bankAccount ?? prev.settings.bankAccount,
                             invoiceFooter: remoteSettings.invoiceFooter ?? prev.settings.invoiceFooter,
                             invoicePrefix: remoteSettings.invoicePrefix || prev.settings.invoicePrefix,
+                            ownerUid: remoteSettings.ownerUid || prev.settings.ownerUid,
                             logoDataUrl:
                               remoteSettings.logoDataUrl !== undefined
                                 ? remoteSettings.logoDataUrl
@@ -490,9 +551,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                           syncStatus: 'synced',
                           updatedAt: rp.updatedAt || local?.updatedAt || new Date().toISOString(),
                         };
-                        if (!local) {
-                          prodMap.set(rp.id, safeProduct);
-                        } else if (local.syncStatus !== 'pending_sync') {
+                        if (!local || local.syncStatus !== 'pending_sync') {
                           prodMap.set(rp.id, safeProduct);
                         } else if (!local.imageUrl && rp.imageUrl) {
                           prodMap.set(rp.id, { ...local, imageUrl: rp.imageUrl });
@@ -521,9 +580,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                           createdAt: rc.createdAt || local?.createdAt || nowIso,
                           updatedAt: rc.updatedAt || local?.updatedAt || nowIso,
                         };
-                        if (!local) {
-                          custMap.set(rc.id, safeCustomer);
-                        } else if (local.syncStatus !== 'pending_sync') {
+                        if (!local || local.syncStatus !== 'pending_sync') {
                           custMap.set(rc.id, safeCustomer);
                         } else if (!local.photoUrl && rc.photoUrl) {
                           custMap.set(rc.id, { ...local, photoUrl: rc.photoUrl });
@@ -535,6 +592,15 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                         settings: nextSettings,
                         products: Array.from(prodMap.values()),
                         customers: Array.from(custMap.values()),
+                        suppliers: mergeById(prev.suppliers, remoteSuppliers),
+                        sales: mergeById(prev.sales, remoteSales.filter((s) => Array.isArray(s.items))),
+                        payments: mergeById(prev.payments, remotePayments),
+                        purchases: mergeById(prev.purchases, remotePurchases.filter((p) => Array.isArray(p.items))),
+                        stockMovements: mergeById(prev.stockMovements, remoteMoves),
+                        deliveries: mergeById(prev.deliveries, remoteDeliveries),
+                        expenses: mergeById(prev.expenses, remoteExpenses),
+                        returns: mergeById(prev.returns, remoteReturns),
+                        attendance: mergeById(prev.attendance, remoteAttendance),
                       };
                     });
                   }
@@ -633,18 +699,26 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const idx = updatedQueue.findIndex((q) => q.id === item.id);
       if (idx === -1) continue;
       try {
-        // Remove undefined fields; keep compressed image data URLs within safe Firestore doc size
-        const cleanPayload = JSON.parse(JSON.stringify(item.payload));
-        if (typeof cleanPayload.imageUrl === 'string' && cleanPayload.imageUrl.length > 250_000) {
-          delete cleanPayload.imageUrl;
+        if (item.operation === 'delete') {
+          await deleteDoc(doc(db, item.collection, item.docId));
+        } else {
+          // Remove undefined fields; keep compressed image data URLs within safe Firestore doc size
+          const cleanPayload = JSON.parse(JSON.stringify(item.payload));
+          if (typeof cleanPayload.imageUrl === 'string' && cleanPayload.imageUrl.length > 250_000) {
+            delete cleanPayload.imageUrl;
+          }
+          if (typeof cleanPayload.photoUrl === 'string' && cleanPayload.photoUrl.length > 250_000) {
+            delete cleanPayload.photoUrl;
+          }
+          if (typeof cleanPayload.logoDataUrl === 'string' && cleanPayload.logoDataUrl.length > 250_000) {
+            delete cleanPayload.logoDataUrl;
+          }
+          if (item.operation === 'update') {
+            await updateDoc(doc(db, item.collection, item.docId), cleanPayload);
+          } else {
+            await setDoc(doc(db, item.collection, item.docId), cleanPayload, { merge: true });
+          }
         }
-        if (typeof cleanPayload.photoUrl === 'string' && cleanPayload.photoUrl.length > 250_000) {
-          delete cleanPayload.photoUrl;
-        }
-        if (typeof cleanPayload.logoDataUrl === 'string' && cleanPayload.logoDataUrl.length > 250_000) {
-          delete cleanPayload.logoDataUrl;
-        }
-        await setDoc(doc(db, item.collection, item.docId), cleanPayload, { merge: true });
         updatedQueue[idx] = {
           ...updatedQueue[idx],
           status: 'synced',
@@ -850,11 +924,12 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...prev,
           products: prev.products.filter((p) => p.id !== id),
           auditLogs: appendAudit(prev, 'PRODUCT_DELETE', 'product', id, target?.nameBn || id),
+          syncQueue: enqueueSync(prev, 'products', id, 'delete', { id }),
         };
       });
       showToast(lang === 'bn' ? 'পণ্য মুছে ফেলা হয়েছে' : 'Product removed', 'info');
     },
-    [appendAudit, lang, showToast]
+    [appendAudit, enqueueSync, lang, showToast]
   );
 
   // --- CUSTOMERS ---
@@ -933,10 +1008,11 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         customers: prev.customers.filter((c) => c.id !== id),
         auditLogs: appendAudit(prev, 'CUSTOMER_DELETE', 'customer', id, id),
+        syncQueue: enqueueSync(prev, 'customers', id, 'delete', { id }),
       }));
       showToast(lang === 'bn' ? 'কাস্টমার মুছে ফেলা হয়েছে' : 'Customer removed', 'info');
     },
-    [appendAudit, lang, showToast]
+    [appendAudit, enqueueSync, lang, showToast]
   );
 
   // --- SUPPLIERS ---
@@ -1509,7 +1585,20 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             paymentId,
             `${pay.partyName} · ${pay.method} ৳${pay.amount} → ${status}`
           ),
-          syncQueue: enqueueSync(prev, 'payments', paymentId, 'set', updatedPay as unknown as Record<string, unknown>),
+          syncQueue: enqueueSync(
+            prev,
+            'payments',
+            paymentId,
+            'update',
+            {
+              verificationStatus: status,
+              verifiedBy: updatedPay.verifiedBy,
+              verifiedAt: updatedPay.verifiedAt,
+              reference: updatedPay.reference || '',
+              updatedAt: now,
+            },
+            `payment-verify-${paymentId}-${status}`
+          ),
         };
       });
       showToast(
@@ -1847,10 +1936,11 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setData((prev) => ({
         ...prev,
         expenses: prev.expenses.filter((e) => e.id !== id),
+        syncQueue: enqueueSync(prev, 'expenses', id, 'delete', { id }),
       }));
       showToast(lang === 'bn' ? 'খরচ মুছে ফেলা হয়েছে' : 'Expense deleted', 'info');
     },
-    [lang, showToast]
+    [enqueueSync, lang, showToast]
   );
 
   // --- STAFF & ATTENDANCE ---
@@ -1877,10 +1967,11 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev,
         users: isEdit ? prev.users.map((u) => (u.uid === uid ? profile : u)) : [...prev.users, profile],
         auditLogs: appendAudit(prev, isEdit ? 'STAFF_UPDATE' : 'STAFF_CREATE', 'user', uid, `${profile.name} (${profile.role})`),
+        syncQueue: enqueueSync(prev, 'users', uid, 'set', profile as unknown as Record<string, unknown>),
       }));
       showToast(lang === 'bn' ? 'স্টাফ তথ্য সংরক্ষিত' : 'Staff saved', 'success');
     },
-    [appendAudit, data.settings.id, lang, showToast]
+    [appendAudit, data.settings.id, enqueueSync, lang, showToast]
   );
 
   const markAttendance = useCallback(
@@ -1904,11 +1995,15 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           existingIdx >= 0
             ? prev.attendance.map((a, i) => (i === existingIdx ? rec : a))
             : [rec, ...prev.attendance];
-        return { ...prev, attendance: nextAttendance };
+        return {
+          ...prev,
+          attendance: nextAttendance,
+          syncQueue: enqueueSync(prev, 'attendance', rec.id, 'set', rec as unknown as Record<string, unknown>, `att-${rec.id}-${status}`),
+        };
       });
       showToast(lang === 'bn' ? 'হাজিরা আপডেট হয়েছে' : 'Attendance updated', 'success');
     },
-    [lang, showToast]
+    [enqueueSync, lang, showToast]
   );
 
   // --- SETTINGS / BACKUP ---
