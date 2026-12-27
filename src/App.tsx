@@ -68,10 +68,61 @@ const DBMRouter: React.FC = () => {
   );
 };
 
+interface ErrorBoundaryState {
+  hasError: boolean;
+  message: string;
+}
+
+class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, ErrorBoundaryState> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return {
+      hasError: true,
+      message: error?.message || 'Unexpected error occurred',
+    };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('App render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 shadow-sm text-center space-y-4">
+            <h1 className="text-lg font-bold text-slate-900">অ্যাপ লোড করতে সমস্যা হয়েছে</h1>
+            <p className="text-sm text-slate-600">
+              পৃষ্ঠাটি রিলোড করে আবার চেষ্টা করুন। সমস্যা থেকে গেলে নিচের এররটি আমাদের পাঠান।
+            </p>
+            <div className="text-xs font-mono bg-slate-100 text-slate-700 rounded-lg p-3 break-words text-left">
+              {this.state.message}
+            </div>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full py-2.5 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold cursor-pointer"
+            >
+              পুনরায় লোড করুন
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
-    <DBMProvider>
-      <DBMRouter />
-    </DBMProvider>
+    <AppErrorBoundary>
+      <DBMProvider>
+        <DBMRouter />
+      </DBMProvider>
+    </AppErrorBoundary>
   );
 }

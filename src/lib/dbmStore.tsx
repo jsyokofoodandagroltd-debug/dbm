@@ -57,17 +57,45 @@ function genId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${rand}`;
 }
 
+function safeGetStorage(key: string): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key: string, value: string): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(key, value);
+    }
+  } catch (e) {
+    console.warn('Local storage write skipped:', e);
+  }
+}
+
+function safeRemoveStorage(key: string): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage removal errors in restricted browsers
+  }
+}
+
 function loadDatabase(): DBMDatabase {
   try {
     // Clear legacy demo database cache once
-    if (localStorage.getItem(LEGACY_STORAGE_KEY)) {
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    if (safeGetStorage(LEGACY_STORAGE_KEY)) {
+      safeRemoveStorage(LEGACY_STORAGE_KEY);
     }
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = safeGetStorage(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DBMDatabase;
       if (parsed && parsed.settings && Array.isArray(parsed.products)) {
-        if (localStorage.getItem(PRODUCTS_IMPORT_FLAG) !== 'done') {
+        if (safeGetStorage(PRODUCTS_IMPORT_FLAG) !== 'done') {
           const existingSkus = new Set(parsed.products.map((p) => p.sku.toUpperCase()));
           const incomingProducts = createInitialProducts().filter(
             (p) => !existingSkus.has(p.sku.toUpperCase())
@@ -82,8 +110,8 @@ function loadDatabase(): DBMDatabase {
             categories: mergedCategories,
             products: [...parsed.products, ...incomingProducts],
           };
-          localStorage.setItem(PRODUCTS_IMPORT_FLAG, 'done');
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+          safeSetStorage(PRODUCTS_IMPORT_FLAG, 'done');
+          safeSetStorage(STORAGE_KEY, JSON.stringify(merged));
           return merged;
         }
         return parsed;
@@ -92,7 +120,7 @@ function loadDatabase(): DBMDatabase {
   } catch {
     // Fallback to clean starter database with product price list
   }
-  localStorage.setItem(PRODUCTS_IMPORT_FLAG, 'done');
+  safeSetStorage(PRODUCTS_IMPORT_FLAG, 'done');
   return createSeedDatabase();
 }
 
@@ -209,7 +237,7 @@ const DBMContext = createContext<DBMContextValue | null>(null);
 export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [data, setData] = useState<DBMDatabase>(() => loadDatabase());
   const [lang, setLangState] = useState<Language>(() => {
-    const saved = localStorage.getItem(LANG_KEY);
+    const saved = safeGetStorage(LANG_KEY);
     return saved === 'en' ? 'en' : 'bn';
   });
   const [isOnline, setIsOnline] = useState<boolean>(
@@ -247,7 +275,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const setLang = useCallback((next: Language) => {
     setLangState(next);
-    localStorage.setItem(LANG_KEY, next);
+    safeSetStorage(LANG_KEY, next);
   }, []);
 
   // Online / Offline listener
@@ -295,7 +323,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               updatedAt: new Date().toISOString(),
             };
         setCurrentUser(resolved);
-        localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(resolved));
+        safeSetStorage(LOCAL_USER_KEY, JSON.stringify(resolved));
         testConnection().then((ok) => setFirebaseConnected(ok));
       }
     });
@@ -479,7 +507,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const loginAsRoleProfile = useCallback(
     (user: UserProfile) => {
       setCurrentUser(user);
-      localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(user));
+      safeSetStorage(LOCAL_USER_KEY, JSON.stringify(user));
       showToast(
         lang === 'bn' ? `${user.name} হিসেবে প্রবেশ করেছেন` : `Signed in as ${user.name}`,
         'success'
@@ -497,7 +525,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Ignore signout error in offline mode
     }
     setCurrentUser(null);
-    localStorage.removeItem(LOCAL_USER_KEY);
+    safeRemoveStorage(LOCAL_USER_KEY);
   }, []);
 
   // --- PRODUCTS ---
@@ -1680,7 +1708,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resetDemoData = useCallback(() => {
     const fresh = createSeedDatabase();
     setData(fresh);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    safeSetStorage(STORAGE_KEY, JSON.stringify(fresh));
     showToast(lang === 'bn' ? 'সব ডেটা পরিষ্কার করা হয়েছে' : 'All data cleared', 'info');
   }, [lang, showToast]);
 
