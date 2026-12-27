@@ -1,0 +1,314 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'jsyokofoodandagroltd@gmail.com';
+    }
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedEmail() && userDocExists() && userDoc().role == 'admin' && userDoc().status == 'active'
+      );
+    }
+    function isActiveStaff() {
+      return isBootstrappedAdmin() || (
+        isVerifiedEmail() && userDocExists() && userDoc().status == 'active'
+      );
+    }
+    function isSalesOrAdmin() {
+      return isAdmin() || (
+        isActiveStaff() && userDoc().role in ['sales', 'admin']
+      );
+    }
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+    function isNonNegNum(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+    function isNum(val) {
+      return val is int || val is float;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['uid', 'distributorId', 'name', 'email', 'role', 'status'])
+        && isStr(d.uid, 128) && isStr(d.distributorId, 64) && isStr(d.name, 120) && isStr(d.email, 160)
+        && d.role in ['admin', 'sales', 'delivery']
+        && d.status in ['active', 'inactive', 'suspended'];
+    }
+    function isValidDistributor(d) {
+      return d.keys().hasAll(['id', 'businessName', 'currency', 'ownerUid'])
+        && isStr(d.id, 64) && isStr(d.businessName, 160) && d.currency == 'BDT' && isStr(d.ownerUid, 128);
+    }
+    function isValidProduct(d) {
+      return d.keys().hasAll(['id', 'distributorId', 'name', 'sku', 'purchasePrice', 'wholesalePrice', 'currentStock'])
+        && isStr(d.id, 64) && isStr(d.distributorId, 64) && isStr(d.name, 160) && isStr(d.sku, 64)
+        && isNonNegNum(d.purchasePrice) && isNonNegNum(d.wholesalePrice) && isNum(d.currentStock);
+    }
+    function isValidCustomer(d) {
+      return d.keys().hasAll(['id', 'distributorId', 'shopName', 'ownerName', 'mobile', 'creditLimit', 'currentDue'])
+        && isStr(d.id, 64) && isStr(d.distributorId, 64) && isStr(d.shopName, 160)
+        && isStr(d.ownerName, 120) && isStr(d.mobile, 30)
+        && isNonNegNum(d.creditLimit) && isNum(d.currentDue);
+    }
+    function isValidSale(d) {
+      return d.keys().hasAll(['id', 'idempotencyKey', 'distributorId', 'invoiceNo', 'customerId', 'netTotal', 'paidAmount', 'dueAmount', 'cogsTotal', 'grossProfit'])
+        && isStr(d.id, 64) && isStr(d.idempotencyKey, 128) && isStr(d.distributorId, 64)
+        && isStr(d.invoiceNo, 64) && isStr(d.customerId, 64)
+        && isNonNegNum(d.netTotal) && isNonNegNum(d.paidAmount) && isNonNegNum(d.dueAmount)
+        && isNonNegNum(d.cogsTotal) && isNum(d.grossProfit);
+    }
+    function isValidPayment(d) {
+      return d.keys().hasAll(['id', 'idempotencyKey', 'distributorId', 'partyType', 'partyId', 'amount', 'method', 'verificationStatus', 'recordedBy'])
+        && isStr(d.id, 64) && isStr(d.idempotencyKey, 128) && isStr(d.distributorId, 64)
+        && d.partyType in ['customer', 'supplier'] && isStr(d.partyId, 64)
+        && isNonNegNum(d.amount) && d.amount > 0
+        && d.method in ['cash', 'bkash', 'nagad', 'bank']
+        && d.verificationStatus in ['verified', 'pending_verification', 'rejected']
+        && isStr(d.recordedBy, 128);
+    }
+    function isValidDelivery(d) {
+      return d.keys().hasAll(['id', 'distributorId', 'saleId', 'challanNo', 'assignedToUid', 'status'])
+        && isStr(d.id, 64) && isStr(d.distributorId, 64) && isStr(d.saleId, 64)
+        && isStr(d.challanNo, 64) && isStr(d.assignedToUid, 128)
+        && d.status in ['pending', 'partial', 'delivered', 'failed'];
+    }
+    function isValidExpense(d) {
+      return d.keys().hasAll(['id', 'distributorId', 'category', 'amount', 'date'])
+        && isStr(d.id, 64) && isStr(d.distributorId, 64)
+        && d.category in ['rent', 'salary', 'transport', 'fuel', 'delivery', 'electricity', 'other']
+        && isNonNegNum(d.amount) && isStr(d.date, 40);
+    }
+    function isValidStockMovement(d) {
+      return d.keys().hasAll(['id', 'distributorId', 'productId', 'type', 'quantityDelta'])
+        && isStr(d.id, 64) && isStr(d.distributorId, 64) && isStr(d.productId, 64)
+        && d.type in ['opening', 'purchase', 'sale', 'sale_return', 'purchase_return', 'damage', 'adjustment', 'transfer']
+        && isNum(d.quantityDelta);
+    }
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['id', 'distributorId', 'actorUid', 'action', 'entityType', 'entityId'])
+        && isStr(d.id, 64) && isStr(d.distributorId, 64) && isStr(d.actorUid, 128)
+        && isStr(d.action, 80) && isStr(d.entityType, 64) && isStr(d.entityId, 64);
+    }
+
+    // --- Collection Rules ---
+
+    // Health check probe
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Users (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isSignedIn() && request.auth.uid == userId));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() || (isVerifiedEmail() && request.auth.uid == userId && incoming().uid == request.auth.uid && incoming().role != 'admin')
+      );
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() || (
+          isVerifiedEmail() && request.auth.uid == userId
+          && incoming().role == existing().role
+          && incoming().status == existing().status
+          && incoming().uid == existing().uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /distributors/{distributorId} {
+      allow get: if isValidId(distributorId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(distributorId) && isValidDistributor(incoming()) && isAdmin();
+      allow update: if isValidId(distributorId) && isValidDistributor(incoming()) && isAdmin()
+        && incoming().ownerUid == existing().ownerUid;
+      allow delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(categoryId) && isSalesOrAdmin();
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(productId) && isValidProduct(incoming()) && isAdmin();
+      allow update: if isValidId(productId) && isValidProduct(incoming()) && (
+        isAdmin() || (isSalesOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'updatedAt']))
+      );
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(customerId) && isValidCustomer(incoming()) && isSalesOrAdmin();
+      allow update: if isValidId(customerId) && isValidCustomer(incoming()) && (
+        isAdmin() || isSalesOrAdmin() || (
+          isActiveStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['currentDue', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(customerId) && isAdmin();
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if isValidId(supplierId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(supplierId) && isAdmin();
+      allow delete: if isValidId(supplierId) && isAdmin();
+    }
+
+    // Financial records are immutable to non-admins; no deletes allowed for audit integrity
+    match /sales/{saleId} {
+      allow get: if isValidId(saleId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(saleId) && isValidSale(incoming()) && isSalesOrAdmin();
+      allow update: if isValidId(saleId) && isValidSale(incoming()) && isAdmin()
+        && incoming().idempotencyKey == existing().idempotencyKey;
+      allow delete: if false;
+    }
+
+    match /sale_items/{saleItemId} {
+      allow get: if isValidId(saleItemId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(saleItemId) && isSalesOrAdmin();
+      allow update, delete: if false;
+    }
+
+    // Payments: MFS payments MUST start as pending_verification unless created by admin who explicitly verifies
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(paymentId) && isValidPayment(incoming()) && isActiveStaff()
+        && (incoming().recordedBy == request.auth.uid || isAdmin())
+        && (
+          isAdmin()
+          || incoming().method == 'cash'
+          || incoming().verificationStatus == 'pending_verification'
+        );
+      allow update: if isValidId(paymentId) && isValidPayment(incoming()) && isAdmin()
+        && incoming().idempotencyKey == existing().idempotencyKey
+        && incoming().amount == existing().amount
+        && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'verifiedBy', 'verifiedAt', 'reference', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /customer_ledger/{entryId} {
+      allow get: if isValidId(entryId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(entryId) && isActiveStaff();
+      allow update, delete: if false;
+    }
+
+    match /supplier_ledger/{entryId} {
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(entryId) && isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(purchaseId) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /purchase_items/{purchaseItemId} {
+      allow get: if isValidId(purchaseItemId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(purchaseItemId) && isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /stock_movements/{movementId} {
+      allow get: if isValidId(movementId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(movementId) && isValidStockMovement(incoming()) && isActiveStaff();
+      allow update, delete: if false;
+    }
+
+    match /deliveries/{deliveryId} {
+      allow get: if isValidId(deliveryId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(deliveryId) && isValidDelivery(incoming()) && isSalesOrAdmin();
+      allow update: if isValidId(deliveryId) && isValidDelivery(incoming()) && (
+        isAdmin() || isSalesOrAdmin() || (
+          isActiveStaff() && existing().assignedToUid == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveredQty', 'paymentCollected', 'deliveryExpense', 'proofNote', 'updatedAt'])
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(expenseId) && isValidExpense(incoming()) && isActiveStaff();
+      allow update, delete: if isValidId(expenseId) && isAdmin();
+    }
+
+    match /returns/{returnId} {
+      allow get: if isValidId(returnId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(returnId) && isSalesOrAdmin();
+      allow update, delete: if isValidId(returnId) && isAdmin();
+    }
+
+    match /attendance/{attendanceId} {
+      allow get: if isValidId(attendanceId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(attendanceId) && isActiveStaff();
+      allow update: if isValidId(attendanceId) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(notificationId) && isActiveStaff();
+      allow update: if isValidId(notificationId) && isActiveStaff();
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // Immutable audit trail
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isValidAuditLog(incoming()) && isActiveStaff()
+        && (incoming().actorUid == request.auth.uid || isAdmin());
+      allow update, delete: if false;
+    }
+  }
+}

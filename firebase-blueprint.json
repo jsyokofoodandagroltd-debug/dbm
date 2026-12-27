@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authorized internal staff or admin user of a distributor.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "distributorId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "role": { "type": "string", "enum": ["admin", "sales", "delivery"] },
+        "status": { "type": "string", "enum": ["active", "inactive", "suspended"] },
+        "salary": { "type": "number" },
+        "dailySalesTarget": { "type": "number" },
+        "collectionTarget": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "distributorId", "name", "email", "role", "status"]
+    },
+    "Distributor": {
+      "title": "Distributor",
+      "description": "Distributor business profile and settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "businessName": { "type": "string", "maxLength": 160 },
+        "businessNameBn": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "currency": { "type": "string", "enum": ["BDT"] },
+        "invoicePrefix": { "type": "string", "maxLength": 16 },
+        "invoiceFooter": { "type": "string", "maxLength": 300 },
+        "bkashNumber": { "type": "string", "maxLength": 40 },
+        "nagadNumber": { "type": "string", "maxLength": 40 },
+        "bankAccount": { "type": "string", "maxLength": 200 },
+        "printerPaperSize": { "type": "string", "enum": ["A4", "80mm", "58mm"] },
+        "ownerUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "businessName", "currency", "ownerUid"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Wholesale product catalog item managed internally.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 160 },
+        "nameBn": { "type": "string", "maxLength": 160 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 80 },
+        "unit": { "type": "string", "maxLength": 32 },
+        "cartonSize": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "wholesalePrice": { "type": "number" },
+        "retailPrice": { "type": "number" },
+        "openingStock": { "type": "number" },
+        "currentStock": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "batchNo": { "type": "string", "maxLength": 64 },
+        "expiryDate": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "distributorId", "name", "sku", "purchasePrice", "wholesalePrice", "currentStock"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Product category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 80 },
+        "nameBn": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["id", "distributorId", "name"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Retail shop customer managed exclusively by distributor staff.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "shopName": { "type": "string", "maxLength": 160 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 240 },
+        "area": { "type": "string", "maxLength": 100 },
+        "gpsLat": { "type": "number" },
+        "gpsLng": { "type": "number" },
+        "category": { "type": "string", "enum": ["A", "B", "C", "Wholesale", "Retail"] },
+        "creditLimit": { "type": "number" },
+        "previousDue": { "type": "number" },
+        "currentDue": { "type": "number" }
+      },
+      "required": ["id", "distributorId", "shopName", "ownerName", "mobile", "creditLimit", "currentDue"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Wholesale supplier/manufacturer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 140 },
+        "company": { "type": "string", "maxLength": 160 },
+        "mobile": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 240 },
+        "previousDue": { "type": "number" },
+        "currentDue": { "type": "number" }
+      },
+      "required": ["id", "distributorId", "name", "mobile", "currentDue"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Direct B2B sale invoice issued by distributor or staff.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "invoiceNo": { "type": "string", "maxLength": 64 },
+        "customerId": { "type": "string", "maxLength": 64 },
+        "customerName": { "type": "string", "maxLength": 160 },
+        "staffId": { "type": "string", "maxLength": 128 },
+        "saleType": { "type": "string", "enum": ["cash", "credit", "partial"] },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "netTotal": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueAmount": { "type": "number" },
+        "cogsTotal": { "type": "number" },
+        "grossProfit": { "type": "number" },
+        "date": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "idempotencyKey", "distributorId", "invoiceNo", "customerId", "netTotal", "paidAmount", "dueAmount", "cogsTotal", "grossProfit"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Customer or supplier payment record with manual MFS verification status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "partyType": { "type": "string", "enum": ["customer", "supplier"] },
+        "partyId": { "type": "string", "maxLength": 64 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["cash", "bkash", "nagad", "bank"] },
+        "trxId": { "type": "string", "maxLength": 80 },
+        "reference": { "type": "string", "maxLength": 160 },
+        "verificationStatus": { "type": "string", "enum": ["verified", "pending_verification", "rejected"] },
+        "recordedBy": { "type": "string", "maxLength": 128 },
+        "verifiedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "idempotencyKey", "distributorId", "partyType", "partyId", "amount", "method", "verificationStatus", "recordedBy"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Operating expense record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["rent", "salary", "transport", "fuel", "delivery", "electricity", "other"] },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "bkash", "nagad", "bank"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "date": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "distributorId", "category", "amount", "date"]
+    },
+    "Delivery": {
+      "title": "Delivery",
+      "description": "Assigned delivery challan and fulfillment record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "saleId": { "type": "string", "maxLength": 64 },
+        "challanNo": { "type": "string", "maxLength": 64 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "partial", "delivered", "failed"] },
+        "deliveredQty": { "type": "number" },
+        "orderedQty": { "type": "number" },
+        "paymentCollected": { "type": "number" },
+        "deliveryExpense": { "type": "number" },
+        "proofNote": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["id", "distributorId", "saleId", "challanNo", "assignedToUid", "status"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Auditable stock ledger movement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "productId": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["opening", "purchase", "sale", "sale_return", "purchase_return", "damage", "adjustment", "transfer"] },
+        "quantityDelta": { "type": "number" },
+        "referenceId": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "maxLength": 240 }
+      },
+      "required": ["id", "distributorId", "productId", "type", "quantityDelta"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable financial and stock audit log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "distributorId": { "type": "string", "maxLength": 64 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "distributorId", "actorUid", "action", "entityType", "entityId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Internal staff profiles and roles." },
+    "/distributors/{distributorId}": { "schema": { "$ref": "#/entities/Distributor" }, "description": "Distributor settings and accounts." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Wholesale product catalog." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Product categories." },
+    "/customers/{customerId}": { "schema": { "$ref": "#/entities/Customer" }, "description": "Retail shop customers." },
+    "/suppliers/{supplierId}": { "schema": { "$ref": "#/entities/Supplier" }, "description": "Product suppliers." },
+    "/sales/{saleId}": { "schema": { "$ref": "#/entities/Sale" }, "description": "Direct sales invoices." },
+    "/sale_items/{saleItemId}": { "schema": { "$ref": "#/entities/Sale" }, "description": "Line items of sales." },
+    "/payments/{paymentId}": { "schema": { "$ref": "#/entities/Payment" }, "description": "Cash, bKash, Nagad, and bank payments." },
+    "/customer_ledger/{entryId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Customer running balance ledger." },
+    "/supplier_ledger/{entryId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Supplier running balance ledger." },
+    "/purchases/{purchaseId}": { "schema": { "$ref": "#/entities/Sale" }, "description": "Supplier purchases." },
+    "/purchase_items/{purchaseItemId}": { "schema": { "$ref": "#/entities/Sale" }, "description": "Supplier purchase line items." },
+    "/stock_movements/{movementId}": { "schema": { "$ref": "#/entities/StockMovement" }, "description": "Stock movement audit history." },
+    "/deliveries/{deliveryId}": { "schema": { "$ref": "#/entities/Delivery" }, "description": "Assigned delivery challans." },
+    "/expenses/{expenseId}": { "schema": { "$ref": "#/entities/Expense" }, "description": "Operating expenses." },
+    "/returns/{returnId}": { "schema": { "$ref": "#/entities/StockMovement" }, "description": "Sales and purchase returns." },
+    "/attendance/{attendanceId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Staff daily attendance." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Internal alerts." },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable financial and stock audit logs." }
+  }
+}

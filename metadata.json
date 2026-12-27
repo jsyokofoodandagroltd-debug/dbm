@@ -1,0 +1,6 @@
+{
+  "name": "Distributor Business Management (DBM)",
+  "description": "Offline-first internal business management system for distributors with Bengali and English support, sales, due collection, stock, delivery, purchases, accounts, and reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
