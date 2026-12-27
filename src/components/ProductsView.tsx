@@ -12,6 +12,7 @@ export const ProductsView: React.FC = () => {
   const [catFilter, setCatFilter] = useState('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [quickPhotoTarget, setQuickPhotoTarget] = useState<Product | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const quickFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -37,8 +38,14 @@ export const ProductsView: React.FC = () => {
   const isAdmin = currentUser?.role === 'admin';
 
   const categories = useMemo(
-    () => Array.from(new Set(data.products.map((p) => p.category))),
-    [data.products]
+    () =>
+      Array.from(
+        new Set([
+          ...data.categories.map((c) => c.nameBn),
+          ...data.products.map((p) => p.category),
+        ])
+      ).filter(Boolean),
+    [data.categories, data.products]
   );
 
   const filtered = useMemo(() => {
@@ -80,19 +87,19 @@ export const ProductsView: React.FC = () => {
   const openEdit = (p: Product) => {
     setEditing(p);
     setForm({
-      name: p.name,
-      nameBn: p.nameBn,
-      sku: p.sku,
-      category: p.category,
-      unit: p.unit,
-      cartonSize: String(p.cartonSize),
-      purchasePrice: String(p.purchasePrice),
-      wholesalePrice: String(p.wholesalePrice),
-      retailPrice: String(p.retailPrice),
-      openingStock: String(p.openingStock),
-      lowStockThreshold: String(p.lowStockThreshold),
-      batchNo: p.batchNo,
-      expiryDate: p.expiryDate,
+      name: p.name || p.nameBn || '',
+      nameBn: p.nameBn || p.name || '',
+      sku: p.sku || '',
+      category: p.category || '',
+      unit: p.unit || 'পিস',
+      cartonSize: String(p.cartonSize ?? 1),
+      purchasePrice: String(p.purchasePrice ?? 0),
+      wholesalePrice: String(p.wholesalePrice ?? 0),
+      retailPrice: String(p.retailPrice ?? 0),
+      openingStock: String(p.openingStock ?? 0),
+      lowStockThreshold: String(p.lowStockThreshold ?? 10),
+      batchNo: p.batchNo || '',
+      expiryDate: p.expiryDate || '',
       freeOffer: p.freeOffer || '',
       imageUrl: p.imageUrl || '',
     });
@@ -127,27 +134,45 @@ export const ProductsView: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.nameBn.trim() || !form.sku.trim()) return;
+    if (!isAdmin) {
+      showToast(lang === 'bn' ? 'শুধুমাত্র অ্যাডমিন পণ্য যোগ বা সম্পাদনা করতে পারেন' : 'Only admin can add or edit products', 'error');
+      return;
+    }
+    const trimmedNameBn = form.nameBn.trim();
+    const trimmedSku = form.sku.trim();
+    if (!trimmedNameBn || !trimmedSku) {
+      showToast(
+        lang === 'bn' ? 'পণ্যের নাম এবং SKU পূরণ করুন' : 'Please enter product name and SKU',
+        'error'
+      );
+      return;
+    }
     saveProduct({
       id: editing?.id,
-      name: form.name.trim() || form.nameBn.trim(),
-      nameBn: form.nameBn.trim(),
-      sku: form.sku.trim(),
-      category: form.category,
-      unit: form.unit,
-      cartonSize: Number(form.cartonSize) || 1,
-      purchasePrice: Number(form.purchasePrice) || 0,
-      wholesalePrice: Number(form.wholesalePrice) || 0,
-      retailPrice: Number(form.retailPrice) || Number(form.wholesalePrice) || 0,
-      openingStock: editing ? editing.openingStock : Number(form.openingStock) || 0,
-      currentStock: editing ? editing.currentStock : Number(form.openingStock) || 0,
-      lowStockThreshold: Number(form.lowStockThreshold) || 10,
-      batchNo: form.batchNo,
+      name: form.name.trim() || trimmedNameBn,
+      nameBn: trimmedNameBn,
+      sku: trimmedSku,
+      category: form.category.trim() || 'অন্যান্য',
+      unit: form.unit.trim() || 'পিস',
+      cartonSize: Math.max(1, Number(form.cartonSize) || 1),
+      purchasePrice: Math.max(0, Number(form.purchasePrice) || 0),
+      wholesalePrice: Math.max(0, Number(form.wholesalePrice) || 0),
+      retailPrice: Math.max(0, Number(form.retailPrice) || Number(form.wholesalePrice) || 0),
+      openingStock: editing ? editing.openingStock : Math.max(0, Number(form.openingStock) || 0),
+      currentStock: editing ? editing.currentStock : Math.max(0, Number(form.openingStock) || 0),
+      lowStockThreshold: Math.max(0, Number(form.lowStockThreshold) || 10),
+      batchNo: form.batchNo.trim() || '—',
       expiryDate: form.expiryDate,
-      freeOffer: form.freeOffer.trim() || undefined,
-      imageUrl: form.imageUrl || undefined,
+      freeOffer: form.freeOffer.trim(),
+      imageUrl: form.imageUrl,
     });
     setModalOpen(false);
+  };
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    deleteProduct(deleteTarget.id);
+    setDeleteTarget(null);
   };
 
   const totalStockValue = filtered.reduce((s, p) => s + Math.max(0, p.currentStock) * p.purchasePrice, 0);
@@ -169,6 +194,7 @@ export const ProductsView: React.FC = () => {
         </div>
         {isAdmin && (
           <button
+            type="button"
             onClick={openAdd}
             className="flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
@@ -177,6 +203,17 @@ export const ProductsView: React.FC = () => {
           </button>
         )}
       </div>
+
+      {!isAdmin && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3.5 py-2.5 text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+          <span>
+            {lang === 'bn'
+              ? 'পণ্য যোগ, সম্পাদনা বা মুছতে ডিস্ট্রিবিউটর অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।'
+              : 'Sign in with a Distributor Admin account to add, edit, or delete products.'}
+          </span>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row gap-3">
@@ -245,13 +282,19 @@ export const ProductsView: React.FC = () => {
                   {isAdmin && (
                     <div className="flex items-center gap-0.5 shrink-0">
                       <button
+                        type="button"
                         onClick={() => openEdit(p)}
+                        title={lang === 'bn' ? 'সম্পাদনা' : 'Edit'}
+                        aria-label={lang === 'bn' ? 'সম্পাদনা' : 'Edit'}
                         className="p-2 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg cursor-pointer"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => deleteProduct(p.id)}
+                        type="button"
+                        onClick={() => setDeleteTarget(p)}
+                        title={lang === 'bn' ? 'মুছুন' : 'Delete'}
+                        aria-label={lang === 'bn' ? 'মুছুন' : 'Delete'}
                         className="p-2 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -380,13 +423,19 @@ export const ProductsView: React.FC = () => {
                     {isAdmin && (
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <button
+                          type="button"
                           onClick={() => openEdit(p)}
+                          title={lang === 'bn' ? 'সম্পাদনা' : 'Edit'}
+                          aria-label={lang === 'bn' ? 'সম্পাদনা' : 'Edit'}
                           className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-md cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => deleteProduct(p.id)}
+                          type="button"
+                          onClick={() => setDeleteTarget(p)}
+                          title={lang === 'bn' ? 'মুছুন' : 'Delete'}
+                          aria-label={lang === 'bn' ? 'মুছুন' : 'Delete'}
                           className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md cursor-pointer ml-1"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -503,7 +552,12 @@ export const ProductsView: React.FC = () => {
               </label>
               <label>
                 <span className="text-xs font-medium text-slate-600">{lang === 'bn' ? 'ক্যাটাগরি' : 'Category'}</span>
-                <input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600" />
+                <input list="product-categories" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600" />
+                <datalist id="product-categories">
+                  {categories.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
               </label>
               <label>
                 <span className="text-xs font-medium text-slate-600">{lang === 'bn' ? 'একক ও কার্টন সাইজ' : 'Unit & Pieces/Carton'}</span>
@@ -514,15 +568,15 @@ export const ProductsView: React.FC = () => {
               </label>
               <label>
                 <span className="text-xs font-medium text-slate-600">{lang === 'bn' ? 'ক্রয় মূল্য (৳) *' : 'Purchase Price (৳) *'}</span>
-                <input required type="number" step="0.01" min="0" value={form.purchasePrice} onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg tabular-nums" />
+                <input required type="number" step="any" min="0" value={form.purchasePrice} onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg tabular-nums" />
               </label>
               <label>
                 <span className="text-xs font-medium text-slate-600">{lang === 'bn' ? 'পাইকারি মূল্য (৳) *' : 'Wholesale Price (৳) *'}</span>
-                <input required type="number" step="0.01" min="0" value={form.wholesalePrice} onChange={(e) => setForm({ ...form, wholesalePrice: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg tabular-nums" />
+                <input required type="number" step="any" min="0" value={form.wholesalePrice} onChange={(e) => setForm({ ...form, wholesalePrice: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg tabular-nums" />
               </label>
               <label>
                 <span className="text-xs font-medium text-slate-600">{lang === 'bn' ? 'খুচরা মূল্য (৳)' : 'Retail Price (৳)'}</span>
-                <input type="number" step="0.01" min="0" value={form.retailPrice} onChange={(e) => setForm({ ...form, retailPrice: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg tabular-nums" />
+                <input type="number" step="any" min="0" value={form.retailPrice} onChange={(e) => setForm({ ...form, retailPrice: e.target.value })} className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg tabular-nums" />
               </label>
               {!editing && (
                 <label>
@@ -556,6 +610,45 @@ export const ProductsView: React.FC = () => {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-red-50 text-red-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900">
+                  {lang === 'bn' ? 'পণ্যটি মুছে ফেলবেন?' : 'Delete this product?'}
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 break-words">
+                  {lang === 'bn'
+                    ? `"${deleteTarget.nameBn}" (${deleteTarget.sku}) স্থায়ীভাবে তালিকা থেকে মুছে যাবে।`
+                    : `"${deleteTarget.name}" (${deleteTarget.sku}) will be removed from the catalog.`}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer"
+              >
+                {t('cancel', lang)}
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+              >
+                {lang === 'bn' ? 'হ্যাঁ, মুছুন' : 'Delete'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

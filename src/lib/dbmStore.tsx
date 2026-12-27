@@ -543,9 +543,22 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                           }
                         : prev.settings;
 
+                      const pendingDeleteProductIds = new Set(
+                        prev.syncQueue
+                          .filter(
+                            (q) =>
+                              q.collection === 'products' &&
+                              q.operation === 'delete' &&
+                              q.status !== 'synced'
+                          )
+                          .map((q) => q.docId)
+                      );
                       const prodMap = new Map(prev.products.map((p) => [p.id, p]));
+                      for (const delId of pendingDeleteProductIds) {
+                        prodMap.delete(delId);
+                      }
                       for (const rp of remoteProducts) {
-                        if (!rp?.id) continue;
+                        if (!rp?.id || pendingDeleteProductIds.has(rp.id)) continue;
                         const local = prodMap.get(rp.id);
                         const safeProduct: Product = {
                           id: rp.id,
@@ -565,13 +578,13 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                           batchNo: rp.batchNo || local?.batchNo || '—',
                           expiryDate: rp.expiryDate || local?.expiryDate || '',
                           freeOffer: rp.freeOffer ?? local?.freeOffer,
-                          imageUrl: rp.imageUrl || local?.imageUrl,
+                          imageUrl: rp.imageUrl !== undefined ? rp.imageUrl : local?.imageUrl,
                           syncStatus: 'synced',
                           updatedAt: rp.updatedAt || local?.updatedAt || new Date().toISOString(),
                         };
                         if (!local || local.syncStatus !== 'pending_sync') {
                           prodMap.set(rp.id, safeProduct);
-                        } else if (!local.imageUrl && rp.imageUrl) {
+                        } else if (local.imageUrl === undefined && rp.imageUrl) {
                           prodMap.set(rp.id, { ...local, imageUrl: rp.imageUrl });
                         }
                       }
@@ -692,7 +705,11 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast(lang === 'bn' ? 'অফলাইন অবস্থায় সিঙ্ক সম্ভব নয়' : 'Cannot sync while offline', 'error');
       return;
     }
-    const queueItems = data.syncQueue.filter((q) => q.status === 'pending_sync' || q.status === 'sync_failed');
+    // syncQueue is stored newest-first; replay oldest-first so edits/deletes never revert
+    const queueItems = data.syncQueue
+      .filter((q) => q.status === 'pending_sync' || q.status === 'sync_failed')
+      .slice()
+      .reverse();
     if (queueItems.length === 0) {
       showToast(lang === 'bn' ? 'সব তথ্য ইতিমধ্যে সিঙ্ক করা আছে' : 'All records are already synced', 'info');
       return;
@@ -864,16 +881,20 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const saveProduct = useCallback(
     (input: Partial<Product> & { name: string; sku: string; purchasePrice: number; wholesalePrice: number }) => {
       const now = new Date().toISOString();
-      const id = input.id || genId('prod');
+      const id = (input.id || genId('prod')).slice(0, 64);
       const isEdit = Boolean(input.id);
+      const trimmedName = (input.name || input.nameBn || 'Product').trim().slice(0, 160);
+      const trimmedNameBn = (input.nameBn || trimmedName).trim().slice(0, 160);
+      const trimmedSku = input.sku.trim().toUpperCase().slice(0, 64);
+      const queueKey = `products-${id}-${Date.now()}`;
       const product: Product = {
         id,
-        distributorId: data.settings.id,
-        name: input.name.trim(),
-        nameBn: (input.nameBn || input.name).trim(),
-        sku: input.sku.trim().toUpperCase(),
-        category: input.category || 'অন্যান্য',
-        unit: input.unit || 'পিস',
+        distributorId: data.settings.id.slice(0, 64),
+        name: trimmedName,
+        nameBn: trimmedNameBn,
+        sku: trimmedSku,
+        category: (input.category || 'অন্যান্য').trim(),
+        unit: (input.unit || 'পিস').trim(),
         cartonSize: Math.max(1, Number(input.cartonSize) || 1),
         purchasePrice: Math.max(0, Number(input.purchasePrice) || 0),
         wholesalePrice: Math.max(0, Number(input.wholesalePrice) || 0),
@@ -883,10 +904,10 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? Number(input.currentStock ?? 0)
           : Math.max(0, Number(input.openingStock ?? input.currentStock ?? 0)),
         lowStockThreshold: Math.max(0, Number(input.lowStockThreshold) || 10),
-        batchNo: input.batchNo || 'B-001',
+        batchNo: (input.batchNo || 'B-001').trim(),
         expiryDate: input.expiryDate || '',
-        freeOffer: input.freeOffer?.trim() || undefined,
-        imageUrl: input.imageUrl,
+        freeOffer: input.freeOffer?.trim() || '',
+        imageUrl: input.imageUrl !== undefined ? input.imageUrl : '',
         syncStatus: 'pending_sync',
         updatedAt: now,
       };
@@ -926,29 +947,101 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             id,
             `${product.nameBn} (${product.sku})`
           ),
-          syncQueue: enqueueSync(prev, 'products', id, 'set', product as unknown as Record<string, unknown>),
+          syncQueue: enqueueSync(
+            prev,
+            'products',
+            id,
+            'set',
+            product as unknown as Record<string, unknown>,
+            queueKey
+          ),
         };
       });
+
+      if (isOnline && firebaseUser && currentUser?.role === 'admin') {
+        const cleanPayload = JSON.parse(JSON.stringify(product));
+        if (typeof cleanPayload.imageUrl === 'string' && cleanPayload.imageUrl.length > 250_000) {
+          delete cleanPayload.imageUrl;
+        }
+        setDoc(doc(db, 'products', id), cleanPayload, { merge: true })
+          .then(() => {
+            setData((prev) => ({
+              ...prev,
+              products: prev.products.map((p) => (p.id === id ? { ...p, syncStatus: 'synced' } : p)),
+              syncQueue: prev.syncQueue.map((q) =>
+                q.idempotencyKey === queueKey ? { ...q, status: 'synced', attempts: q.attempts + 1, lastError: undefined } : q
+              ),
+            }));
+          })
+          .catch((err) => {
+            const info = handleFirestoreError(err, OperationType.WRITE, `products/${id}`);
+            setData((prev) => ({
+              ...prev,
+              syncQueue: prev.syncQueue.map((q) =>
+                q.idempotencyKey === queueKey ? { ...q, status: 'sync_failed', attempts: q.attempts + 1, lastError: info.error } : q
+              ),
+            }));
+          });
+      }
+
       showToast(lang === 'bn' ? 'পণ্য সংরক্ষিত হয়েছে' : 'Product saved', 'success');
       return product;
     },
-    [appendAudit, currentUser, data.settings.id, enqueueSync, lang, showToast]
+    [appendAudit, currentUser, data.settings.id, enqueueSync, firebaseUser, isOnline, lang, showToast]
   );
 
   const deleteProduct = useCallback(
     (id: string) => {
+      if (currentUser?.role !== 'admin') {
+        showToast(lang === 'bn' ? 'শুধুমাত্র অ্যাডমিন পণ্য মুছতে পারেন' : 'Only admin can delete products', 'error');
+        return;
+      }
+      const queueKey = `products-del-${id}-${Date.now()}`;
       setData((prev) => {
         const target = prev.products.find((p) => p.id === id);
+        // Drop older unsynced writes for this product so a queued save can never resurrect it
+        const prunedQueue = prev.syncQueue.filter(
+          (q) => !(q.collection === 'products' && q.docId === id && q.operation !== 'delete' && q.status !== 'synced')
+        );
         return {
           ...prev,
           products: prev.products.filter((p) => p.id !== id),
           auditLogs: appendAudit(prev, 'PRODUCT_DELETE', 'product', id, target?.nameBn || id),
-          syncQueue: enqueueSync(prev, 'products', id, 'delete', { id }),
+          syncQueue: enqueueSync(
+            { ...prev, syncQueue: prunedQueue },
+            'products',
+            id,
+            'delete',
+            { id },
+            queueKey
+          ),
         };
       });
+
+      if (isOnline && firebaseUser) {
+        deleteDoc(doc(db, 'products', id))
+          .then(() => {
+            setData((prev) => ({
+              ...prev,
+              syncQueue: prev.syncQueue.map((q) =>
+                q.idempotencyKey === queueKey ? { ...q, status: 'synced', attempts: q.attempts + 1, lastError: undefined } : q
+              ),
+            }));
+          })
+          .catch((err) => {
+            const info = handleFirestoreError(err, OperationType.DELETE, `products/${id}`);
+            setData((prev) => ({
+              ...prev,
+              syncQueue: prev.syncQueue.map((q) =>
+                q.idempotencyKey === queueKey ? { ...q, status: 'sync_failed', attempts: q.attempts + 1, lastError: info.error } : q
+              ),
+            }));
+          });
+      }
+
       showToast(lang === 'bn' ? 'পণ্য মুছে ফেলা হয়েছে' : 'Product removed', 'info');
     },
-    [appendAudit, enqueueSync, lang, showToast]
+    [appendAudit, currentUser, enqueueSync, firebaseUser, isOnline, lang, showToast]
   );
 
   // --- CUSTOMERS ---
