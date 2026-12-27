@@ -167,19 +167,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   ];
 
   const allQuickMenuItems: QuickMenuItem[] = [
-    { id: 'new_sale', icon: PlusCircle, iconBg: 'bg-blue-700', roles: ['admin', 'sales'] },
-    { id: 'sales', icon: Receipt, iconBg: 'bg-indigo-700', roles: ['admin', 'sales'], count: data.sales.length },
+    { id: 'new_sale', icon: PlusCircle, iconBg: 'bg-blue-700', roles: ['admin', 'sales', 'delivery'] },
+    { id: 'sales', icon: Receipt, iconBg: 'bg-indigo-700', roles: ['admin', 'sales', 'delivery'], count: data.sales.length },
     { id: 'dues', icon: Wallet, iconBg: 'bg-rose-700', roles: ['admin', 'sales', 'delivery'], count: metrics.pendingMfsPayments.length || undefined },
-    { id: 'customers', icon: Users, iconBg: 'bg-teal-700', roles: ['admin', 'sales'], count: data.customers.length },
-    { id: 'products', icon: Package, iconBg: 'bg-sky-700', roles: ['admin', 'sales'], count: data.products.length },
-    { id: 'stock', icon: Boxes, iconBg: 'bg-cyan-700', roles: ['admin', 'sales'], count: metrics.lowStockProducts.length || undefined },
+    { id: 'customers', icon: Users, iconBg: 'bg-teal-700', roles: ['admin', 'sales', 'delivery'], count: data.customers.length },
+    { id: 'products', icon: Package, iconBg: 'bg-sky-700', roles: ['admin', 'sales', 'delivery'], count: data.products.length },
+    { id: 'stock', icon: Boxes, iconBg: 'bg-cyan-700', roles: ['admin', 'sales', 'delivery'], count: metrics.lowStockProducts.length || undefined },
     { id: 'deliveries', icon: Truck, iconBg: 'bg-amber-600', roles: ['admin', 'sales', 'delivery'], count: metrics.pendingDeliveries.length || undefined },
-    { id: 'purchases', icon: ShoppingBag, iconBg: 'bg-emerald-700', roles: ['admin'] },
-    { id: 'suppliers', icon: Factory, iconBg: 'bg-slate-700', roles: ['admin'] },
+    { id: 'purchases', icon: ShoppingBag, iconBg: 'bg-emerald-700', roles: ['admin', 'sales', 'delivery'] },
+    { id: 'suppliers', icon: Factory, iconBg: 'bg-slate-700', roles: ['admin', 'sales', 'delivery'] },
     { id: 'expenses', icon: CreditCard, iconBg: 'bg-orange-600', roles: ['admin', 'sales', 'delivery'] },
-    { id: 'accounts', icon: BookOpen, iconBg: 'bg-blue-900', roles: ['admin'] },
-    { id: 'reports', icon: BarChart3, iconBg: 'bg-violet-700', roles: ['admin', 'sales'] },
-    { id: 'staff', icon: UserCog, iconBg: 'bg-slate-800', roles: ['admin'] },
+    { id: 'accounts', icon: BookOpen, iconBg: 'bg-blue-900', roles: ['admin', 'sales', 'delivery'] },
+    { id: 'reports', icon: BarChart3, iconBg: 'bg-violet-700', roles: ['admin', 'sales', 'delivery'] },
+    { id: 'staff', icon: UserCog, iconBg: 'bg-slate-800', roles: ['admin', 'sales', 'delivery'] },
     { id: 'settings', icon: Settings, iconBg: 'bg-zinc-700', roles: ['admin', 'sales', 'delivery'] },
   ];
   const quickMenuItems = allQuickMenuItems.filter((item) => item.roles.includes(role));

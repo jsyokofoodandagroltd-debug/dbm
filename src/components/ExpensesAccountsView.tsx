@@ -48,7 +48,7 @@ export const ExpensesView: React.FC = () => {
               </div>
               <div className="flex flex-col items-end gap-1.5 shrink-0">
                 <div className="text-sm font-bold tabular-nums text-slate-900">{formatBDT(e.amount, lang)}</div>
-                {currentUser?.role === 'admin' && (
+                {Boolean(currentUser) && (
                   <button onClick={() => deleteExpense(e.id)} className="p-1 text-slate-400 hover:text-red-600 cursor-pointer">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -71,7 +71,7 @@ export const ExpensesView: React.FC = () => {
                 <th className="py-2.5 px-4 font-semibold">{lang === 'bn' ? 'বিবরণ' : 'Note'}</th>
                 <th className="py-2.5 px-4 font-semibold">{lang === 'bn' ? 'মাধ্যম' : 'Method'}</th>
                 <th className="py-2.5 px-4 font-semibold text-right">{lang === 'bn' ? 'পরিমাণ' : 'Amount'}</th>
-                {currentUser?.role === 'admin' && <th className="py-2.5 px-4 w-10"></th>}
+                {Boolean(currentUser) && <th className="py-2.5 px-4 w-10"></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -82,7 +82,7 @@ export const ExpensesView: React.FC = () => {
                   <td className="py-2.5 px-4 text-slate-600">{e.note}</td>
                   <td className="py-2.5 px-4 text-slate-500">{t(e.paymentMethod, lang)}</td>
                   <td className="py-2.5 px-4 text-right tabular-nums font-semibold text-slate-900">{formatBDT(e.amount, lang)}</td>
-                  {currentUser?.role === 'admin' && (
+                  {Boolean(currentUser) && (
                     <td className="py-2.5 px-4 text-right">
                       <button onClick={() => deleteExpense(e.id)} className="text-slate-400 hover:text-red-600 cursor-pointer">
                         <Trash2 className="w-3.5 h-3.5" />

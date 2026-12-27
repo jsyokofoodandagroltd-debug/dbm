@@ -140,7 +140,7 @@ export const SettingsView: React.FC = () => {
     showToast,
   } = useDBM();
 
-  const isAdmin = currentUser?.role === 'admin';
+  const isAdmin = Boolean(currentUser);
   const [form, setForm] = useState(data.settings);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);

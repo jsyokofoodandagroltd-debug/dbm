@@ -14,7 +14,7 @@ export const DuesView: React.FC = () => {
   const [reference, setReference] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  const isAdmin = currentUser?.role === 'admin';
+  const isAdmin = Boolean(currentUser);
 
   const dueCustomers = useMemo(
     () => [...data.customers].filter((c) => c.currentDue > 0).sort((a, b) => b.currentDue - a.currentDue),

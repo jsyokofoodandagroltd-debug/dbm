@@ -10,7 +10,6 @@ import {
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import {
   auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
   db,
   DEFAULT_DISTRIBUTOR_ID,
   googleProvider,
@@ -434,19 +433,18 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (fbUser) {
           setAuthError(null);
           setAuthErrorCode(null);
-          const isBootAdmin = fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
           const matched = data.users.find(
             (u) => u.uid === fbUser.uid || u.email.toLowerCase() === fbUser.email?.toLowerCase()
           );
           const resolved: UserProfile = matched
-            ? { ...matched, uid: fbUser.uid, role: isBootAdmin ? 'admin' : matched.role }
+            ? { ...matched, uid: fbUser.uid, role: 'admin', status: matched.status || 'active' }
             : {
                 uid: fbUser.uid,
                 distributorId: DEFAULT_DISTRIBUTOR_ID,
-                name: fbUser.displayName || fbUser.email || 'Authorized User',
+                name: fbUser.displayName || fbUser.email || 'Authorized Distributor',
                 email: fbUser.email || '',
                 phone: '',
-                role: isBootAdmin ? 'admin' : 'sales',
+                role: 'admin',
                 status: 'active',
                 salary: 0,
                 dailySalesTarget: 0,
@@ -459,6 +457,14 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           testConnection().then((ok) => {
             setFirebaseConnected(ok);
             if (ok) {
+              // Ensure the signed-in distributor has an active profile doc in Firestore
+              setDoc(
+                doc(db, 'users', fbUser.uid),
+                JSON.parse(JSON.stringify(resolved)),
+                { merge: true }
+              ).catch(() => {
+                // Non-fatal if profile write is deferred
+              });
               // Pull shared distributor logo/settings, product photos, and customer photos
               (async () => {
                 try {
@@ -958,7 +964,7 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       });
 
-      if (isOnline && firebaseUser && currentUser?.role === 'admin') {
+      if (isOnline && firebaseUser) {
         const cleanPayload = JSON.parse(JSON.stringify(product));
         if (typeof cleanPayload.imageUrl === 'string' && cleanPayload.imageUrl.length > 250_000) {
           delete cleanPayload.imageUrl;
@@ -992,8 +998,8 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteProduct = useCallback(
     (id: string) => {
-      if (currentUser?.role !== 'admin') {
-        showToast(lang === 'bn' ? 'শুধুমাত্র অ্যাডমিন পণ্য মুছতে পারেন' : 'Only admin can delete products', 'error');
+      if (!currentUser) {
+        showToast(lang === 'bn' ? 'পণ্য মুছতে প্রথমে লগইন করুন' : 'Sign in to delete products', 'error');
         return;
       }
       const queueKey = `products-del-${id}-${Date.now()}`;
@@ -1214,9 +1220,9 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const netTotal = Math.max(0, subtotal - overallDiscount);
       const rawPaid = Math.max(0, Math.min(netTotal, Number(input.paidAmount) || 0));
 
-      // MFS payments by non-admin staff MUST remain pending_verification until manually confirmed!
+      // Every logged-in distributor has full access to verify MFS payments immediately
       const isMfsOrBank = input.paymentMethod !== 'cash';
-      const isAdminRole = currentUser?.role === 'admin';
+      const isAdminRole = Boolean(currentUser);
       const initialVerification: VerificationStatus =
         !isMfsOrBank || isAdminRole ? 'verified' : 'pending_verification';
 
@@ -1608,11 +1614,11 @@ export const DBMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [appendAudit, currentUser, data, enqueueSync, lang, showToast]
   );
 
-  // --- MANUAL MFS VERIFICATION (Admin only) ---
+  // --- MANUAL MFS VERIFICATION ---
   const verifyPayment = useCallback(
     (paymentId: string, status: Exclude<VerificationStatus, 'pending_verification'>) => {
-      if (currentUser?.role !== 'admin') {
-        showToast(lang === 'bn' ? 'শুধুমাত্র অ্যাডমিন পেমেন্ট যাচাই করতে পারেন' : 'Only admin can verify payments', 'error');
+      if (!currentUser) {
+        showToast(lang === 'bn' ? 'পেমেন্ট যাচাই করতে প্রথমে লগইন করুন' : 'Sign in to verify payments', 'error');
         return;
       }
       const now = new Date().toISOString();

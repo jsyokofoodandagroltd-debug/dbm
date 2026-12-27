@@ -24,17 +24,8 @@ const DBMRouter: React.FC = () => {
     return <LoginView />;
   }
 
-  const role = currentUser.role;
-  const isAdminOnlyScreen =
-    activeScreen === 'purchases' ||
-    activeScreen === 'suppliers' ||
-    activeScreen === 'accounts' ||
-    activeScreen === 'staff';
-  const safeScreen: ScreenId =
-    role !== 'admin' && isAdminOnlyScreen ? 'dashboard' : activeScreen;
-
   const renderScreen = () => {
-    switch (safeScreen) {
+    switch (activeScreen) {
       case 'dashboard':
         return <DashboardView onNavigate={setActiveScreen} />;
       case 'products':
@@ -71,7 +62,7 @@ const DBMRouter: React.FC = () => {
   };
 
   return (
-    <AppShell activeScreen={safeScreen} onNavigate={setActiveScreen}>
+    <AppShell activeScreen={activeScreen} onNavigate={setActiveScreen}>
       {renderScreen()}
     </AppShell>
   );

@@ -35,7 +35,7 @@ export const ProductsView: React.FC = () => {
     imageUrl: '',
   });
 
-  const isAdmin = currentUser?.role === 'admin';
+  const isAdmin = Boolean(currentUser);
 
   const categories = useMemo(
     () =>
@@ -203,17 +203,6 @@ export const ProductsView: React.FC = () => {
           </button>
         )}
       </div>
-
-      {!isAdmin && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3.5 py-2.5 text-xs flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-          <span>
-            {lang === 'bn'
-              ? 'পণ্য যোগ, সম্পাদনা বা মুছতে ডিস্ট্রিবিউটর অ্যাডমিন অ্যাকাউন্ট দিয়ে লগইন করুন।'
-              : 'Sign in with a Distributor Admin account to add, edit, or delete products.'}
-          </span>
-        </div>
-      )}
 
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row gap-3">

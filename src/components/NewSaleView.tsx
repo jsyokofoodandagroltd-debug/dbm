@@ -192,7 +192,7 @@ export const NewSaleView: React.FC = () => {
     const disc = Math.max(0, Number(overallDiscount) || 0);
     const netTotal = Math.max(0, subtotal - disc);
     const paid = Math.max(0, Math.min(netTotal, Number(paidAmount) || 0));
-    const isUnverifiedMfs = paymentMethod !== 'cash' && currentUser?.role !== 'admin';
+    const isUnverifiedMfs = paymentMethod !== 'cash' && !currentUser;
     const dueAdded = isUnverifiedMfs ? netTotal : netTotal - paid;
     const grossProfit = netTotal - cogs;
     const projectedDue = (selectedCustomer?.currentDue ?? 0) + dueAdded;
@@ -683,7 +683,7 @@ export const NewSaleView: React.FC = () => {
             <span>{lang === 'bn' ? 'সর্বমোট বিল' : 'Net Total'}</span>
             <span className="tabular-nums">{formatBDT(summary.netTotal, lang)}</span>
           </div>
-          {currentUser?.role === 'admin' && (
+          {Boolean(currentUser) && (
             <div className="flex justify-between text-[11px] text-slate-500">
               <span>{lang === 'bn' ? 'আনুমানিক লাভ (COGS বাদে)' : 'Est. Gross Profit'}</span>
               <span className="tabular-nums text-emerald-700 font-semibold">
