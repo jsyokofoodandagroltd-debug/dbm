@@ -3,6 +3,7 @@ import { Printer, X, Download } from 'lucide-react';
 import { useDBM } from '../lib/dbmStore';
 import { formatBDT, formatDateDisplay, formatNumber, t } from '../lib/i18n';
 import { exportTableToPDF } from '../lib/exportUtils';
+import brandEmblem from '../assets/images/dbm_official_logo.png';
 import type { Sale } from '../types/dbm';
 
 interface InvoiceModalProps {
@@ -79,13 +80,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ sale, onClose }) => 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 text-slate-900">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5 mb-5">
             <div className="flex items-start gap-3">
-              {s.logoDataUrl && (
-                <img
-                  src={s.logoDataUrl}
-                  alt={s.businessName || 'Distributor logo'}
-                  className="w-14 h-14 rounded-lg object-contain bg-white border border-slate-200 p-1 shrink-0"
-                />
-              )}
+              <img
+                src={s.logoDataUrl || brandEmblem}
+                alt={s.businessName || 'Distributor logo'}
+                onError={(e) => {
+                  if (e.currentTarget.src !== brandEmblem) e.currentTarget.src = brandEmblem;
+                }}
+                className="w-16 h-16 rounded-xl object-contain bg-white border border-slate-200 p-1 shrink-0"
+              />
               <div>
                 <h2 className="text-xl font-bold text-blue-800">
                   {lang === 'bn' ? s.businessNameBn : s.businessName}

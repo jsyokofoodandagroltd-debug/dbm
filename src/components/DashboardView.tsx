@@ -31,6 +31,8 @@ import {
 } from 'lucide-react';
 import { useDBM } from '../lib/dbmStore';
 import { formatBDT, formatDateDisplay, formatNumber, t, todayISO } from '../lib/i18n';
+import brandEmblem from '../assets/images/dbm_official_logo.png';
+import { PWAInstallButton } from './PWAInstallButton';
 import type { ScreenId, UserRole } from '../types/dbm';
 
 interface DashboardViewProps {
@@ -228,19 +230,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   return (
     <div className="space-y-6">
       {/* Greeting Sub-header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <h2 className="text-lg lg:text-xl font-bold text-slate-900">
-            {lang === 'bn' ? `স্বাগতম, ${currentUser?.name}` : `Welcome, ${currentUser?.name}`}
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {formatDateDisplay(today, lang)} ·{' '}
-            {lang === 'bn' ? data.settings.businessNameBn : data.settings.businessName}
-            {pendingSyncCount > 0 || failedSyncCount > 0
-              ? ` · ${lang === 'bn' ? `${formatNumber(pendingSyncCount + failedSyncCount, lang)}টি সিঙ্ক অপেক্ষমাণ` : `${pendingSyncCount + failedSyncCount} unsynced`}`
-              : ''}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src={data.settings.logoDataUrl || brandEmblem}
+            alt={data.settings.businessName || 'DBM logo'}
+            onError={(e) => {
+              if (e.currentTarget.src !== brandEmblem) e.currentTarget.src = brandEmblem;
+            }}
+            className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-contain bg-white border border-slate-200 p-1 shadow-xs shrink-0"
+          />
+          <div className="min-w-0">
+            <h2 className="text-lg lg:text-xl font-bold text-slate-900 truncate">
+              {lang === 'bn' ? `স্বাগতম, ${currentUser?.name}` : `Welcome, ${currentUser?.name}`}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5 truncate">
+              {formatDateDisplay(today, lang)} ·{' '}
+              {lang === 'bn' ? data.settings.businessNameBn : data.settings.businessName}
+              {pendingSyncCount > 0 || failedSyncCount > 0
+                ? ` · ${lang === 'bn' ? `${formatNumber(pendingSyncCount + failedSyncCount, lang)}টি সিঙ্ক অপেক্ষমাণ` : `${pendingSyncCount + failedSyncCount} unsynced`}`
+                : ''}
+            </p>
+          </div>
         </div>
+        <PWAInstallButton lang={lang} variant="compact" />
       </div>
 
       {/* 1. Primary 3 Top Cards: আজকের বিক্রি, বাকি, খরচ */}

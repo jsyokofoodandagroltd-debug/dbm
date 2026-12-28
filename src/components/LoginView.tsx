@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Truck, UserCheck, ArrowRight, Globe, Wifi, WifiOff, AlertCircle, Copy, Check, X } from 'lucide-react';
 import { useDBM } from '../lib/dbmStore';
-import brandEmblem from '../assets/images/dbm_brand_emblem_1798347398140.jpg';
+import brandEmblem from '../assets/images/dbm_official_logo.png';
 import warehouseHero from '../assets/images/dbm_warehouse_hero_1798347400349.jpg';
+import { PWAInstallButton } from './PWAInstallButton';
 import type { UserProfile } from '../types/dbm';
 
 export const LoginView: React.FC = () => {
@@ -144,11 +145,11 @@ export const LoginView: React.FC = () => {
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <img
               src={data.settings.logoDataUrl || brandEmblem}
-              alt={data.settings.businessName || 'DBM emblem'}
+              alt={data.settings.businessName || 'DBM logo'}
               onError={(e) => {
                 if (e.currentTarget.src !== brandEmblem) e.currentTarget.src = brandEmblem;
               }}
-              className="w-10 h-10 rounded-lg object-contain bg-white p-0.5 border border-white/30 shrink-0"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-contain bg-white p-1 border border-white/40 shadow-md shrink-0"
             />
             <span className="font-display font-bold text-base sm:text-lg tracking-tight truncate">
               {data.settings.businessNameBn && data.settings.businessNameBn !== 'ডিস্ট্রিবিউটর বিজনেস ম্যানেজমেন্ট'
@@ -199,15 +200,25 @@ export const LoginView: React.FC = () => {
       <div className="flex-1 flex flex-col justify-center px-4 sm:px-6 py-7 sm:py-10 lg:px-16 bg-white">
         <div className="w-full max-w-md mx-auto">
           <div className="flex flex-wrap items-start justify-between gap-3 mb-6 sm:mb-8">
-            <div className="min-w-0">
-              <h2 className="text-xl lg:text-2xl font-bold text-slate-900">
-                {lang === 'bn' ? 'অ্যাকাউন্টে প্রবেশ করুন' : 'Sign in to DBM'}
-              </h2>
-              <p className="text-sm text-slate-500 mt-1">
-                {lang === 'bn'
-                  ? 'শুধুমাত্র অনুমোদিত ডিস্ট্রিবিউটর স্টাফ ও অ্যাডমিনের জন্য'
-                  : 'Authorized distributor staff and admins only'}
-              </p>
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src={data.settings.logoDataUrl || brandEmblem}
+                alt={data.settings.businessName || 'DBM logo'}
+                onError={(e) => {
+                  if (e.currentTarget.src !== brandEmblem) e.currentTarget.src = brandEmblem;
+                }}
+                className="w-14 h-14 rounded-2xl object-contain bg-white p-1 border border-slate-200 shadow-sm shrink-0"
+              />
+              <div className="min-w-0">
+                <h2 className="text-xl lg:text-2xl font-bold text-slate-900">
+                  {lang === 'bn' ? 'অ্যাকাউন্টে প্রবেশ করুন' : 'Sign in to DBM'}
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  {lang === 'bn'
+                    ? 'শুধুমাত্র অনুমোদিত ডিস্ট্রিবিউটর স্টাফ ও অ্যাডমিনের জন্য'
+                    : 'Authorized distributor staff and admins only'}
+                </p>
+              </div>
             </div>
             <button
               type="button"
@@ -355,6 +366,10 @@ export const LoginView: React.FC = () => {
             </span>
             <ArrowRight className="w-4 h-4" />
           </button>
+
+          <div className="mt-3">
+            <PWAInstallButton lang={lang} variant="primary" />
+          </div>
 
           <p className="mt-6 text-xs text-slate-400 leading-relaxed text-center">
             {lang === 'bn'

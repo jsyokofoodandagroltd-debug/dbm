@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, RefreshCw, Download, Upload, RotateCcw, X, ImagePlus, Building2 } from 'lucide-react';
+import { Plus, RefreshCw, Download, Upload, RotateCcw, X, ImagePlus } from 'lucide-react';
 import { useDBM } from '../lib/dbmStore';
 import { downloadJSONBackup } from '../lib/exportUtils';
 import { compressImageFile } from '../lib/imageUtils';
 import { formatBDT, formatNumber, t, todayISO } from '../lib/i18n';
+import brandEmblem from '../assets/images/dbm_official_logo.png';
+import { PWAInstallButton } from './PWAInstallButton';
 import type { DBMDatabase, UserRole } from '../types/dbm';
 
 export const StaffView: React.FC = () => {
@@ -206,24 +208,23 @@ export const SettingsView: React.FC = () => {
         {/* Registered Distributor Logo Upload */}
         <div className="flex flex-wrap items-center gap-3.5 sm:gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
           <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0 p-1.5">
-            {form.logoDataUrl ? (
-              <img
-                src={form.logoDataUrl}
-                alt="Distributor logo"
-                className="w-full h-full object-contain"
-              />
-            ) : (
-              <Building2 className="w-7 h-7 text-slate-300" />
-            )}
+            <img
+              src={form.logoDataUrl || brandEmblem}
+              alt="Distributor logo"
+              onError={(e) => {
+                if (e.currentTarget.src !== brandEmblem) e.currentTarget.src = brandEmblem;
+              }}
+              className="w-full h-full object-contain"
+            />
           </div>
           <div className="flex-1 min-w-[180px]">
             <div className="text-xs font-semibold text-slate-800">
-              {lang === 'bn' ? 'রেজিস্টার্ড ডিস্ট্রিবিউটর লোগো' : 'Registered Distributor Logo'}
+              {lang === 'bn' ? 'রেজিস্টার্ড ডিস্ট্রিবিউটর ও ব্র্যান্ডিং লোগো' : 'Registered Distributor & Branding Logo'}
             </div>
             <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
               {lang === 'bn'
-                ? 'এই লোগোটি মেনু, লগইন পেজ এবং প্রিন্ট/PDF চালানে দেখানো হবে (PNG/JPG)'
-                : 'Displayed in sidebar, mobile header, login screen, and invoices (PNG/JPG)'}
+                ? 'ডিফল্টভাবে অফিশিয়াল DBM লোগোটি লগইন পেজ, ড্যাশবোর্ড, চালান ও অ্যাপ আইকন হিসেবে ব্যবহৃত হচ্ছে। কাস্টম লোগো আপলোড করলে তা ব্র্যান্ডিংয়ে পরিবর্তন হবে।'
+                : 'The official DBM logo is used by default on Login, Dashboard, Invoices, and as the App Icon. Upload a custom logo to override branding.'}
             </p>
             <div className="flex flex-wrap items-center gap-2 mt-2.5">
               <input
@@ -243,7 +244,7 @@ export const SettingsView: React.FC = () => {
                     <ImagePlus className="w-3.5 h-3.5" />
                     {form.logoDataUrl
                       ? lang === 'bn' ? 'লোগো পরিবর্তন' : 'Change Logo'
-                      : lang === 'bn' ? 'লোগো আপলোড করুন' : 'Upload Logo'}
+                      : lang === 'bn' ? 'কাস্টম লোগো আপলোড' : 'Upload Custom Logo'}
                   </button>
                   {form.logoDataUrl && (
                     <button
@@ -251,7 +252,7 @@ export const SettingsView: React.FC = () => {
                       onClick={handleLogoRemove}
                       className="px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
                     >
-                      {lang === 'bn' ? 'মুছুন' : 'Remove'}
+                      {lang === 'bn' ? 'DBM লোগো ফিরিয়ে আনুন' : 'Reset to DBM Logo'}
                     </button>
                   )}
                 </>
@@ -259,6 +260,8 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
         </div>
+
+        <PWAInstallButton lang={lang} variant="card" />
 
         <fieldset disabled={!isAdmin} className="space-y-4 disabled:opacity-75">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
